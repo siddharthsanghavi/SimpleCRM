@@ -33,15 +33,38 @@ export function CsvImport() {
   const [keepAnyway, setKeepAnyway] = useState<string[]>([]);
   const [parseError, setParseError] = useState('');
 
-  function handleFile(file: File) {
+  const normalize = (h: string) => h.trim().toLowerCase().replace(/\s+/g, '_');
+
+  async function handleFile(file: File) {
     setResult(null);
     setParseError('');
+
+    // Excel: the first sheet, first row as headers. Loaded on demand so the
+    // parser only ships to someone who actually picks a spreadsheet.
+    if (/\.xlsx$/i.test(file.name)) {
+      try {
+        const { readSheet } = await import('read-excel-file/browser');
+        const [head = [], ...body] = await readSheet(file);
+        const keys = head.map((h) => normalize(String(h ?? '')));
+        const cell = (v: unknown) =>
+          v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim();
+        setRows(
+          body
+            .filter((r) => r.some((v) => cell(v) !== ''))
+            .map((r) => Object.fromEntries(keys.map((k, i) => [k, cell(r[i])]).filter(([k]) => k))),
+        );
+      } catch (e) {
+        setParseError(`Could not read that spreadsheet: ${(e as Error).message}`);
+        setRows([]);
+      }
+      return;
+    }
 
     Papa.parse<Row>(file, {
       header: true,
       skipEmptyLines: true,
       // Normalize headers so "First Name" and "first_name" both land correctly.
-      transformHeader: (h) => h.trim().toLowerCase().replace(/\s+/g, '_'),
+      transformHeader: normalize,
       complete: ({ data, errors }) => {
         if (errors.length > 0) setParseError(errors[0].message);
         setRows(data);
@@ -115,7 +138,7 @@ export function CsvImport() {
 
   return (
     <section className="card p-6">
-      <h2 className="text-sm font-semibold">Import CSV</h2>
+      <h2 className="text-sm font-semibold">Import CSV or Excel</h2>
 
       <div className="mt-4 flex gap-2">
         {(['companies', 'contacts'] as const).map((t) => (
@@ -137,7 +160,7 @@ export function CsvImport() {
 
       <p className="mt-3 text-xs text-black/50">
         Recognised columns: <code>{table === 'companies' ? COMPANY_COLUMNS : CONTACT_COLUMNS}</code>.
-        Extra columns are ignored.
+        Extra columns are ignored. From Excel, only the first sheet is read.
         {table === 'companies'
           ? ' Companies whose name is already in the CRM are skipped, so re-importing tops up rather than duplicates. Address, city and region become the company’s primary location; add any further sites from its own page.'
           : ' A "company" column matches on name and links the contact.'}
@@ -145,7 +168,7 @@ export function CsvImport() {
 
       <input
         type="file"
-        accept=".csv,text/csv"
+        accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
         className="mt-4 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-ink
                    file:px-3 file:py-2 file:text-sm file:font-medium file:text-white"
