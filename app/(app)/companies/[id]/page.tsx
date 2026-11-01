@@ -34,6 +34,7 @@ import { TierPicker } from '@/components/tier-picker';
 import { ActivityComposer } from '@/components/activity-composer';
 import { ContactForm } from '@/components/contact-form';
 import { ContactTree } from '@/components/contact-tree';
+import { OrgChart } from '@/components/org-chart';
 import { AttachContact, type UnlinkedContact } from '@/components/attach-contact';
 import { ColdEmail } from '@/components/cold-email';
 import { Attachments, type AttachmentRow } from '@/components/attachments';
@@ -476,9 +477,17 @@ export default async function CompanyPage({
           <section className="card overflow-hidden">
             <div className="flex items-center justify-between border-b border-black/10 px-5 py-3">
               <h2 className="text-sm font-semibold">Contacts</h2>
-              <span className={`chip ${STATUS_STYLES[c.status as Status]}`}>
-                {STATUS_LABELS[c.status as Status]}
-              </span>
+              <div className="flex items-center gap-2">
+                <OrgChart
+                  contacts={(contacts ?? []) as never}
+                  companyId={id}
+                  companyName={c.name}
+                  writable={writable}
+                />
+                <span className={`chip ${STATUS_STYLES[c.status as Status]}`}>
+                  {STATUS_LABELS[c.status as Status]}
+                </span>
+              </div>
             </div>
 
             {/* The usual reason a warm conversation never turns into a tour:
