@@ -33,6 +33,7 @@ type Search = {
   tier?: string;
   type?: string;
   region?: string;
+  country?: string;
   cap?: string;
   owner?: string;
   cold?: string;
@@ -63,7 +64,7 @@ export default async function CompaniesPage({
   // are peeled off here — everything downstream builds links from `sp` and would
   // otherwise carry them along for the rest of the session.
   const { deleted, kept, ...sp } = await searchParams;
-  const { status, tier, type, region, cap, owner, cold, archived, q } = sp;
+  const { status, tier, type, region, country, cap, owner, cold, archived, q } = sp;
   const page = Math.max(1, Number.parseInt(sp.page ?? '1', 10) || 1);
 
   const supabase = await serverClient();
@@ -75,7 +76,7 @@ export default async function CompaniesPage({
       // One literal, however long: supabase-js parses this string as a type, and
       // a concatenation is `string` to the compiler, which collapses every row
       // field to an error type.
-      'id, name, website, industry, status, interest, type, tier, location_regions, location_cities, owner_id, amount, close_date, archived_at, last_touch_at, capabilities, contacts(count), company_locations(id, label, city, region, is_primary, sort), profiles!companies_owner_id_fkey(full_name, email)',
+      'id, name, website, industry, status, interest, type, tier, location_regions, location_cities, owner_id, amount, close_date, archived_at, last_touch_at, capabilities, contacts(count), company_locations(id, label, city, region, country, is_primary, sort), profiles!companies_owner_id_fkey(full_name, email)',
       { count: 'exact' },
     )
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
@@ -106,6 +107,7 @@ export default async function CompaniesPage({
   // Any location in that region, not just the primary one — a company with a
   // plant in the Northwest belongs in the Northwest list.
   if (region) query = query.contains('location_regions', [region]);
+  if (country) query = query.contains('location_countries', [country]);
   // A GIN-indexed array containment: "every company tagged Robotics".
   if (cap) query = query.contains('capabilities', [cap]);
   // "none" is a real filter — the unassigned pile is the one people work from.
@@ -132,6 +134,7 @@ export default async function CompaniesPage({
     { data: companies, count, error },
     { data: facets },
     { data: regionRows },
+    { data: countryRows },
     { data: capRows },
     { data: members },
     { data: views },
@@ -151,6 +154,14 @@ export default async function CompaniesPage({
         .order('id')
         .range(lo, hi),
     ),
+    selectAll<{ country: string | null }>((lo, hi) =>
+      supabase
+        .from('company_locations')
+        .select('country')
+        .not('country', 'is', null)
+        .order('id')
+        .range(lo, hi),
+    ),
     supabase.rpc('capability_counts'),
     supabase.from('profiles').select('id, full_name, email').order('email'),
     supabase
@@ -162,6 +173,7 @@ export default async function CompaniesPage({
 
   const types = [...new Set((facets ?? []).map((f) => f.type).filter(Boolean))].sort();
   const regions = [...new Set((regionRows ?? []).map((f) => f.region).filter(Boolean))].sort();
+  const countries = [...new Set((countryRows ?? []).map((f) => f.country).filter(Boolean))].sort();
   const capabilities = ((capRows ?? []) as { tag: string }[]).map((r) => r.tag);
 
   const writable = canWrite(me);
@@ -218,12 +230,21 @@ export default async function CompaniesPage({
             param="type"
           />
           <FilterSelect
-            label="Region"
+            label="State / province"
             value={region}
             options={regions as string[]}
             current={sp}
             param="region"
           />
+          {countries.length > 0 && (
+            <FilterSelect
+              label="Country"
+              value={country}
+              options={countries as string[]}
+              current={sp}
+              param="country"
+            />
+          )}
           {capabilities.length > 0 && (
             <FilterSelect
               label="Capability"

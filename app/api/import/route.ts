@@ -131,7 +131,8 @@ export async function POST(request: Request) {
           place: {
             address: clean(row.address),
             city: clean(row.city),
-            region: clean(row.region),
+            region: clean(row.region ?? row.state ?? row.province),
+            country: clean(row.country),
           },
         },
       ];
@@ -201,7 +202,7 @@ export async function POST(request: Request) {
     // on it.
     const locations = ids
       .map((id, i) => ({ ...places[i], company_id: id, is_primary: true, created_by: profile.id }))
-      .filter((l) => l.address || l.city || l.region);
+      .filter((l) => l.address || l.city || l.region || l.country);
 
     if (locations.length) {
       const placed = await insertChunked(supabase, 'company_locations', locations);

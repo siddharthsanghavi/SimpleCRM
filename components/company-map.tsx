@@ -24,6 +24,7 @@ export type MapPin = {
   county: string | null;
   area: string | null;
   region: string | null;
+  country: string | null;
   type: string | null;
   tier: string | null;
   status: string;
@@ -33,8 +34,12 @@ export type MapPin = {
   precise: boolean;
 };
 
-/** Below this zoom you get one bubble per region; above it, individual companies. */
-const AREA_ZOOM = 9;
+/**
+ * Below this zoom you get one bubble per state / province; above it, individual
+ * companies. A state is much bigger than the old Georgia sub-regions, so the
+ * switch comes earlier.
+ */
+const AREA_ZOOM = 6;
 
 const TIER_COLOUR: Record<string, string> = {
   'Tier 1': '#7c3aed',
@@ -67,11 +72,22 @@ type Group = {
 };
 
 /**
- * Group by region rather than by pixel proximity. Proximity clustering at
- * statewide zoom produced a pile of overlapping bubbles across metro Atlanta.
- * Regions are a stable unit — twelve of them, derived from coordinates — so the
- * bubbles stay put as you pan and each one means something.
+ * Group by state or province within a country rather than by pixel proximity.
+ * Proximity clustering at low zoom produced a pile of overlapping bubbles over
+ * the nearest big city; a named region is a stable unit, so the bubbles stay
+ * put as you pan and each one means something. A place with no region falls
+ * back to its country, then its city.
  */
+function areaKey(c: MapPin) {
+  return (
+    (c.region && c.country ? `${c.region}, ${c.country}` : null) ??
+    c.region ??
+    c.country ??
+    c.city ??
+    'Unknown'
+  );
+}
+
 function groupByArea(pins: MapPin[]): Group[] {
   const map = new Map<
     string,
@@ -79,12 +95,12 @@ function groupByArea(pins: MapPin[]): Group[] {
   >();
 
   for (const c of pins) {
-    const key = c.area ?? c.county ?? c.city ?? 'Unknown';
+    const key = areaKey(c);
     let g = map.get(key);
     if (!g) {
       g = {
         key,
-        label: c.area ?? key,
+        label: key,
         lat: 0,
         lon: 0,
         sumLat: 0,
@@ -128,7 +144,16 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
   useEffect(() => {
     if (!holder.current || mapRef.current) return;
 
-    const map = L.map(holder.current, { scrollWheelZoom: true }).setView([32.75, -83.4], 7);
+    const map = L.map(holder.current, { scrollWheelZoom: true });
+    // Open on wherever the pins are, not on a fixed home state.
+    if (pins.length) {
+      map.fitBounds(L.latLngBounds(pins.map((p) => [p.latitude, p.longitude] as [number, number])), {
+        padding: [30, 30],
+        maxZoom: 10,
+      });
+    } else {
+      map.setView([20, 0], 2);
+    }
     mapRef.current = map;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -275,7 +300,7 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
     };
   }, [pins]);
 
-  const areas = new Set(pins.map((c) => c.area).filter(Boolean)).size;
+  const areas = new Set(pins.map(areaKey)).size;
   const companyCount = new Set(pins.map((c) => c.companyId)).size;
 
   return (

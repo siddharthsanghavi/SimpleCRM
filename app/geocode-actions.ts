@@ -16,13 +16,13 @@ export type GeocodeResult = {
  * Runs one batch of street-level geocoding.
  *
  * The work happens in the `geocode` Edge Function, not here, for two reasons:
- * the Census endpoint needs a TLS stack Postgres's `http` extension can't
+ * the geocoder needs a TLS stack Postgres's `http` extension can't
  * manage, and the writes need a service-role key that must never enter this
  * app. This action only forwards the caller's own access token, so the function
  * can decide for itself whether they're an admin — the check below is a fast
  * fail for a better error message, not the security boundary.
  */
-export async function runGeocodeBatch(limit = 150): Promise<GeocodeResult> {
+export async function runGeocodeBatch(limit = 40): Promise<GeocodeResult> {
   const profile = await currentProfile();
   if (profile?.role !== 'admin') {
     return { processed: 0, updated: 0, unmatched: 0, remaining: 0, done: false, error: 'Admins only.' };
@@ -70,13 +70,13 @@ export async function runGeocodeBatch(limit = 150): Promise<GeocodeResult> {
 /** How many locations still have a street address but only a town-centre pin. */
 export async function geocodePending(): Promise<number> {
   const supabase = await serverClient();
-  // `neq` alone drops the rows where geo_precision is null, which is every
-  // location that has never been geocoded — exactly the ones being counted.
+  // Never placed, or placed only at a town centre. 'unmatched' rows wait for
+  // an address edit, so they do not count. Must match PENDING in the function.
   const { count } = await supabase
     .from('company_locations')
     .select('id', { count: 'exact', head: true })
     .not('address', 'is', null)
     .not('address', 'ilike', '%verify%')
-    .or('geo_precision.is.null,geo_precision.neq.address');
+    .or('geo_precision.is.null,geo_precision.eq.city');
   return count ?? 0;
 }

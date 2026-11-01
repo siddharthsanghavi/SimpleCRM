@@ -83,7 +83,7 @@ export default async function CompanyPage({
   ] = await Promise.all([
     supabase
       .from('company_locations')
-      .select('id, label, address, city, region, county, latitude, geo_precision, is_primary')
+      .select('id, label, address, city, region, country, county, latitude, geo_precision, is_primary')
       .eq('company_id', id)
       // Primary first, then whatever order the club put them in.
       .order('is_primary', { ascending: false })
@@ -167,7 +167,7 @@ export default async function CompanyPage({
   const c = company as Company;
   type LocationRow = Pick<
     CompanyLocation,
-    'id' | 'label' | 'address' | 'city' | 'region' | 'county' | 'latitude' | 'geo_precision' | 'is_primary'
+    'id' | 'label' | 'address' | 'city' | 'region' | 'country' | 'county' | 'latitude' | 'geo_precision' | 'is_primary'
   >;
   const places = (locations ?? []) as LocationRow[];
   const place = primaryLocation(places);
@@ -290,7 +290,7 @@ export default async function CompanyPage({
             </div>
 
             <div className="mt-1 text-sm text-black/45">
-              {[c.type, [place?.city, place?.region].filter(Boolean).join(' · ')]
+              {[c.type, [place?.city, place?.region, place?.country].filter(Boolean).join(' · ')]
                 .filter(Boolean)
                 .join(' — ')}
               {places.length > 1 && ` · ${places.length} locations`}
