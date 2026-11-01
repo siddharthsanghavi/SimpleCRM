@@ -15,6 +15,7 @@ type DryRun = {
   wouldCreate: number;
   skipped: number;
   duplicates: Duplicate[];
+  duplicateCount: number;
   errors: string[];
 } | null;
 
@@ -193,11 +194,12 @@ export function CsvImport() {
         <div className="mt-4 space-y-3 rounded-lg border border-warn/40 bg-warn/[0.06] p-4">
           <div>
             <h3 className="text-sm font-semibold">
-              {review.duplicates.length} row{review.duplicates.length === 1 ? '' : 's'} look
-              {review.duplicates.length === 1 ? 's' : ''} like something already here
+              {review.duplicateCount} row{review.duplicateCount === 1 ? '' : 's'} look
+              {review.duplicateCount === 1 ? 's' : ''} like something already here
             </h3>
             <p className="mt-1 text-xs text-black/55">
-              {review.wouldCreate} would be added. Tick anything that is genuinely a different
+              {review.wouldCreate} would be added.
+              {review.duplicateCount > review.duplicates.length && ' The first 50 are listed below.'} Tick anything that is genuinely a different
               company — two sites of one firm, say — and it will be imported too.
             </p>
           </div>

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { currentProfile, serverClient } from '@/lib/supabase';
+import { currentProfile, selectAll, serverClient } from '@/lib/supabase';
 import { findDuplicate, type DuplicateMatch } from '@/lib/dedupe';
 import { INTERESTS, STATUSES, normalizeTag, type Status } from '@/lib/types';
 
@@ -140,7 +140,12 @@ export async function POST(request: Request) {
     // Near matches, not just exact ones: "Pennine Print Works, Inc." and
     // "Pennine Print Works" are the same factory, and importing both forks the
     // directory in a way nobody notices for a term.
-    const { data: existing } = await supabase.from('companies').select('id, name, website');
+    // Paged: PostgREST caps a response at 1,000 rows, so a plain select would
+    // miss every company past the thousandth and wave its duplicates through.
+    const { data: existing, error: readError } = await selectAll((from, to) =>
+      supabase.from('companies').select('id, name, website').order('id').range(from, to),
+    );
+    if (readError) return NextResponse.json({ error: readError.message }, { status: 400 });
     const known = [...((existing ?? []) as { id: string; name: string; website: string | null }[])];
 
     // Rows the importer has already looked at and said "add it anyway".
@@ -177,6 +182,7 @@ export async function POST(request: Request) {
         wouldCreate: fresh.length,
         skipped,
         duplicates: duplicates.slice(0, 50),
+        duplicateCount: duplicates.length,
         errors,
       });
     }
@@ -214,7 +220,9 @@ export async function POST(request: Request) {
 
   // Contacts: resolve the optional `company` column to an id by name so an
   // imported list links up with companies you already track.
-  const { data: companies } = await supabase.from('companies').select('id, name');
+  const { data: companies } = await selectAll((from, to) =>
+    supabase.from('companies').select('id, name').order('id').range(from, to),
+  );
   const byName = new Map((companies ?? []).map((c) => [c.name.trim().toLowerCase(), c.id]));
 
   const payload = rows.flatMap((row, i) => {
