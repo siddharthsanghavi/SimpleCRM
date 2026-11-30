@@ -1,6 +1,6 @@
-# SimpleCRM — Setup Guide
+# simpleCRM — Setup Guide
 
-Everything needed to get SimpleCRM running on a new machine, from nothing to a
+Everything needed to get simpleCRM running on a new machine, from nothing to a
 deployed app. Do the parts in order — Part E needs a URL that Part D produces.
 
 **Time:** ~30 minutes, mostly waiting on installs and Supabase provisioning.
@@ -75,7 +75,7 @@ git clone <your-fork-url>
 > `~/code/` instead. This has already bitten this project once.
 
 ```bash
-cd SimpleCRM && npm install
+cd simpleCRM && npm install
 ```
 
 ---
@@ -105,7 +105,7 @@ Dashboard → **SQL Editor** → **New query**. Paste all of
 [`supabase/schema.sql`](supabase/schema.sql) and run it. Expect
 *"Success. No rows returned."*
 
-That one file creates all six tables, the RLS policies, the allowlist trigger,
+That one file creates every table, the RLS policies, the allowlist trigger,
 and the function grants. Nothing else to run on a fresh project.
 
 > **Upgrading a database created before the directory import?** Run the files in
@@ -176,7 +176,7 @@ Admin lets you delete records you didn't create and manage the allowlist.
    ```
 
 2. [vercel.com](https://vercel.com) → sign in with GitHub → **Add New → Project**
-   → import `SimpleCRM`. It auto-detects Next.js; change nothing in build settings.
+   → import `simpleCRM`. It auto-detects Next.js; change nothing in build settings.
 
 3. **Before deploying**, add both environment variables — same values as
    `.env.local`:
@@ -233,7 +233,7 @@ Everything is free. There is nothing metered and no card required.
 
 **Google Auth Platform → Get started** (first visit only):
 
-- App name: anything the club will recognise, e.g. `SimpleCRM`
+- App name: anything the club will recognise, e.g. `simpleCRM`
 - User support email: yours
 - Audience: **External**
 - Contact email: yours, then agree and create
@@ -246,7 +246,7 @@ because sign-in only uses non-sensitive scopes (`openid`, `email`, `profile`).
 **Clients tab → Create client:**
 
 - Application type: **Web application**
-- Name: anything, e.g. `SimpleCRM web`
+- Name: anything, e.g. `simpleCRM web`
 - **Authorised redirect URIs → Add URI**, and paste your Supabase callback:
 
   ```
@@ -255,7 +255,7 @@ because sign-in only uses non-sensitive scopes (`openid`, `email`, `profile`).
 
   The ref is in Supabase → Project Settings → General. **This is the step people
   get wrong:** it is Supabase's URL, not your app's. Google hands the user to
-  Supabase, and Supabase then redirects to SimpleCRM. Putting the Vercel URL here
+  Supabase, and Supabase then redirects to simpleCRM. Putting the Vercel URL here
   produces a `redirect_uri_mismatch` error at sign-in.
 
 Create it, then copy the **Client ID** and **Client secret**.

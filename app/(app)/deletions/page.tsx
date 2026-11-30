@@ -35,7 +35,7 @@ export default async function DeletionsPage({
   const [{ data: pending }, { data: decided }, { data: log }] = await Promise.all([
     supabase
       .from('deletion_requests')
-      .select('*, companies(id, name, status), profiles!deletion_requests_requested_by_fkey(full_name, email)')
+      .select('*, companies(id, name, city, status), profiles!deletion_requests_requested_by_fkey(full_name, email)')
       .eq('status', 'pending')
       .order('requested_at', { ascending: true }),
     supabase
@@ -83,7 +83,7 @@ export default async function DeletionsPage({
         {queue.length > 0 ? (
           <ul className="divide-y divide-black/5">
             {queue.map((r) => {
-              const co = r.companies as unknown as { id: string; name: string } | null;
+              const co = r.companies as unknown as { id: string; name: string; city: string | null } | null;
               const who = r.profiles as unknown as Person;
               const mine = writable && r.requested_by === me?.id;
 

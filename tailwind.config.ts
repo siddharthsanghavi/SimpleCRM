@@ -16,9 +16,7 @@ import type { Config } from 'tailwindcss';
  */
 export default {
   darkMode: 'class',
-  // lib/ too: lib/types.ts holds the colour classes for statuses, tiers,
-  // event kinds and deal roles, and a class Tailwind never sees is never built.
-  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}'],
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {

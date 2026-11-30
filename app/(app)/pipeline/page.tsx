@@ -8,6 +8,7 @@ import {
   STATUSES,
   STATUS_PROBABILITY,
   canWrite,
+  displayName,
   isCold,
   locationSummary,
   money,
@@ -27,22 +28,25 @@ export default async function PipelinePage() {
     id: string;
     name: string;
     status: string;
+    owner_id: string | null;
+    tier: string | null;
     amount: number | string | null;
     last_touch_at: string | null;
     archived_at: string | null;
-    company_locations: { city: string | null; region: string | null; country: string | null; is_primary: boolean }[] | null;
+    company_locations: { city: string | null; region: string | null; is_primary: boolean }[] | null;
+    profiles: { full_name: string | null; email: string } | null;
   };
 
   // One round, not two: the profile and the rotting rules used to be fetched
   // only after everything else had come back.
-  const [{ data: companies }, { data: events }, me, rotting] = await Promise.all([
+  const [{ data: companies }, { data: events }, { data: members }, me, rotting] = await Promise.all([
     // The board draws every company, so it has to have every company. A plain
     // `.limit(5000)` returned exactly 1,000 — see `selectAll`.
     selectAll<Row>((from, to) =>
       supabase
         .from('companies')
         .select(
-          'id, name, status, amount, last_touch_at, archived_at, company_locations(city, region, country, is_primary)',
+          'id, name, status, owner_id, tier, amount, last_touch_at, archived_at, company_locations(city, region, is_primary), profiles!companies_owner_id_fkey(full_name, email)',
         )
         .is('archived_at', null)
         .order('name')
@@ -54,9 +58,10 @@ export default async function PipelinePage() {
     ),
     supabase
       .from('status_events')
-      .select('from_status, to_status, changed_at, companies(id, name)')
+      .select('from_status, to_status, changed_at, changed_by, companies(id, name), profiles(full_name, email)')
       .order('changed_at', { ascending: false })
       .limit(400),
+    supabase.from('profiles').select('id, full_name, email').order('email'),
     currentProfile(),
     loadRottingRules(),
   ]);
@@ -100,27 +105,50 @@ export default async function PipelinePage() {
     name: r.name as string,
     status: r.status as Status,
     city: locationSummary(primaryLocation(r.company_locations)),
+    tier: (r.tier as string | null) ?? null,
     amount: r.amount === null ? null : Number(r.amount),
     last_touch_at: (r.last_touch_at as string | null) ?? null,
+    owner: displayName(r.profiles as unknown as { full_name: string | null; email: string } | null),
     cold: isCold(r.status as Status, r.last_touch_at as string | null, rotting),
   }));
 
+  // Who is carrying what.
+  const byOwner = new Map<string, number>();
+  for (const r of rows) byOwner.set(r.owner_id ?? 'none', (byOwner.get(r.owner_id ?? 'none') ?? 0) + 1);
+  const memberList = members ?? [];
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Pipeline</h1>
         <p className="mt-1 text-sm text-black/55">
-          Where every company stands, from first prospect to committed.
+          Live view of where every company stands. Updates itself as statuses change.
         </p>
       </div>
+
+      {anyMoney && (
+        <section className="card flex flex-wrap items-baseline gap-x-8 gap-y-2 p-5">
+          <div>
+            <div className="text-xs text-black/45">Weighted pipeline</div>
+            <div className="text-xl font-semibold tabular-nums">{money(weighted)}</div>
+          </div>
+          <div>
+            <div className="text-xs text-black/45">Committed</div>
+            <div className="text-xl font-semibold tabular-nums text-accent">{money(committed)}</div>
+          </div>
+          <p className="max-w-sm text-xs text-black/40">
+            Weighted by stage: a prospect counts for 5%, a conversation 40%, a commitment in full.
+            Round numbers on purpose — nobody here has the outcomes it would take to tune them.
+          </p>
+        </section>
+      )}
 
       <PipelineBoard companies={board} writable={canWrite(me)} />
 
       <PipelineChart stages={stages} flows={flows} />
       <PipelineLinks stages={stages} />
 
-      <div>
+      <div className="grid gap-6 lg:grid-cols-2">
         <section className="card overflow-hidden">
           <h2 className="border-b border-black/10 px-5 py-3 text-sm font-semibold">
             Recent status changes
@@ -129,6 +157,7 @@ export default async function PipelinePage() {
             <ul className="divide-y divide-black/5">
               {recent.map((e, i) => {
                 const co = e.companies as unknown as { id: string; name: string } | null;
+                const who = e.profiles as unknown as { full_name: string | null; email: string } | null;
                 return (
                   <li key={i} className="px-5 py-3 text-sm">
                     <div className="flex items-baseline justify-between gap-3">
@@ -145,6 +174,8 @@ export default async function PipelinePage() {
                     </div>
                     <div className="mt-0.5 text-xs text-black/55">
                       {STATUS_LABELS[e.from_status as Status]} → {STATUS_LABELS[e.to_status as Status]}
+                      {' · '}
+                      <span className="text-black/40">{displayName(who)}</span>
                     </div>
                   </li>
                 );
@@ -152,11 +183,32 @@ export default async function PipelinePage() {
             </ul>
           ) : (
             <p className="px-5 py-8 text-sm text-black/45">
-              No status changes yet. Move a company along and it will appear here.
+              No status changes yet. Move a company along and it will appear here, with who did it.
             </p>
           )}
         </section>
 
+        <section className="card overflow-hidden">
+          <h2 className="border-b border-black/10 px-5 py-3 text-sm font-semibold">Who owns what</h2>
+          <ul className="divide-y divide-black/5">
+            {memberList.map((m) => (
+              <li key={m.id} className="flex items-center justify-between px-5 py-3 text-sm">
+                <Link href={`/companies?owner=${m.id}`} className="hover:underline">
+                  {displayName(m)}
+                </Link>
+                <span className="tabular-nums text-black/55">{byOwner.get(m.id) ?? 0}</span>
+              </li>
+            ))}
+            <li className="flex items-center justify-between px-5 py-3 text-sm">
+              <Link href="/companies?owner=none" className="text-black/50 hover:underline">
+                Unassigned
+              </Link>
+              <span className="tabular-nums text-black/55">
+                {(byOwner.get('none') ?? 0).toLocaleString()}
+              </span>
+            </li>
+          </ul>
+        </section>
       </div>
     </div>
   );

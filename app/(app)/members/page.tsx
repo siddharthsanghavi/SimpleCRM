@@ -6,5 +6,5 @@ import { redirect } from 'next/navigation';
  * in every link the app has ever rendered.
  */
 export default function MembersPage() {
-  redirect('/settings');
+  redirect('/settings?tab=members');
 }

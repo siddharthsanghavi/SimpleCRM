@@ -103,133 +103,8 @@ export function rotAfter(status: Status, rules: RottingRules | null | undefined)
   return typeof configured === 'number' && configured > 0 ? configured : null;
 }
 
-export const INTERESTS = ['tour', 'sponsorship', 'partnership', 'networking', 'organization'] as const;
+export const INTERESTS = ['tour', 'sponsorship'] as const;
 export type Interest = (typeof INTERESTS)[number];
-
-export const INTEREST_LABELS: Record<Interest, string> = {
-  tour: 'Tour',
-  sponsorship: 'Sponsorship',
-  partnership: 'Partnership',
-  networking: 'Networking',
-  // Societies and associations — SME, ISA, IEEE, a local chapter.
-  organization: 'Professional org',
-};
-
-/** Suggested company types. Free text underneath, so older values still show. */
-export const COMPANY_TYPES = [
-  'Startup',
-  'Tech company',
-  'Enterprise',
-  'Manufacturer',
-  'Consultancy',
-  'Agency',
-  'Finance',
-  'Healthcare',
-  'Energy',
-  'Government',
-  'University / research',
-  'Nonprofit',
-  'Recruiter',
-  'Investor / VC',
-  'Professional org',
-] as const;
-
-/** Suggestions for the free-text industry field; anything else is still allowed. */
-export const INDUSTRIES = [
-  'Aerospace & defense',
-  'Agriculture',
-  'Airlines & aviation',
-  'Apparel & fashion',
-  'Architecture & planning',
-  'Automotive',
-  'Banking',
-  'Biotechnology',
-  'Broadcast media',
-  'Building materials',
-  'Chemicals',
-  'Civil engineering',
-  'Cloud computing',
-  'Computer hardware',
-  'Computer networking',
-  'Construction',
-  'Consulting',
-  'Consumer electronics',
-  'Consumer goods',
-  'Cybersecurity',
-  'Data & analytics',
-  'Defense contracting',
-  'E-commerce',
-  'Education',
-  'Electric vehicles',
-  'Electrical equipment',
-  'Electronics manufacturing',
-  'Energy storage & batteries',
-  'Entertainment',
-  'Environmental services',
-  'Events',
-  'Facilities services',
-  'Fintech',
-  'Food & beverage',
-  'Food processing',
-  'Gaming',
-  'Government',
-  'Healthcare',
-  'Higher education',
-  'Hospitality',
-  'Human resources',
-  'Industrial automation',
-  'Information technology',
-  'Insurance',
-  'Internet',
-  'Investment banking',
-  'Legal services',
-  'Logistics & supply chain',
-  'Machinery',
-  'Marketing & advertising',
-  'Media & publishing',
-  'Medical devices',
-  'Metals & mining',
-  'Military',
-  'Nonprofit',
-  'Oil & gas',
-  'Packaging',
-  'Paper & forest products',
-  'Pharmaceuticals',
-  'Plastics',
-  'Professional services',
-  'Real estate',
-  'Renewable energy',
-  'Research',
-  'Restaurants',
-  'Retail',
-  'Robotics',
-  'Semiconductors',
-  'Software',
-  'Space',
-  'Sports',
-  'Staffing & recruiting',
-  'Telecommunications',
-  'Textiles',
-  'Transportation & rail',
-  'Trucking',
-  'Utilities',
-  'Venture capital & private equity',
-  'Warehousing',
-  'Wholesale',
-] as const;
-
-/** Company size by headcount: small under 100, medium under 1,000, large beyond. */
-export const SIZES = ['small', 'medium', 'large'] as const;
-export type Size = (typeof SIZES)[number];
-export const SIZE_LABELS: Record<Size, string> = {
-  small: 'Small (<100)',
-  medium: 'Medium (100–999)',
-  large: 'Large (1,000+)',
-};
-export function sizeOf(employees: number | null | undefined): Size | null {
-  if (!employees) return null;
-  return employees < 100 ? 'small' : employees < 1000 ? 'medium' : 'large';
-}
 
 export const ACTIVITY_TYPES = ['note', 'email', 'call', 'meeting', 'linkedin', 'other'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
@@ -277,10 +152,6 @@ export type Company = {
   id: string;
   name: string;
   website: string | null;
-  /** A link to a logo image, never an upload. Empty means use the site icon. */
-  logo_url: string | null;
-  /** The parent company, for subsidiaries and sites. See migration 023. */
-  parent_id: string | null;
   industry: string | null;
   status: Status;
   interest: Interest[];
@@ -356,7 +227,7 @@ export type EventKind = (typeof EVENT_KINDS)[number];
 export const EVENT_KIND_LABELS: Record<EventKind, string> = {
   tour: 'Tour',
   meeting: 'Meeting',
-  event: 'Event',
+  event: 'Club event',
   deadline: 'Deadline',
 };
 
@@ -397,11 +268,9 @@ export type CompanyLocation = {
   label: string | null;
   address: string | null;
   city: string | null;
-  /** State, province or prefecture. */
   region: string | null;
-  country: string | null;
   county: string | null;
-  /** The old Georgia sub-region a location was filed under; no longer derived. */
+  /** Map grouping, derived from the point by `ez_area`. */
   area: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -434,15 +303,9 @@ export function locationLabel(l: {
 }
 
 /** The short form for a list row or a search hit: city, else region. */
-export function locationSummary(
-  l: { city?: string | null; region?: string | null; country?: string | null } | null,
-) {
+export function locationSummary(l: { city?: string | null; region?: string | null } | null) {
   if (!l) return null;
-  // "Munich, Germany" — the country only when there is a city to put it after,
-  // and never the country alone twice over.
-  const place = l.city || l.region;
-  if (place && l.country && l.country !== 'United States') return `${place}, ${l.country}`;
-  return place || l.country || null;
+  return l.city || l.region || null;
 }
 
 export type Contact = {
@@ -481,21 +344,6 @@ export type OrgNode<T> = { contact: T; reports: OrgNode<T>[] };
  * is appended at the top too: the database refuses to create cycles, but data
  * that predates that rule still has to render.
  */
-/**
- * Where a company's logo comes from: the link you set, or the icon of its
- * website. Either way the image is fetched from somebody else's server, so it
- * costs this project nothing to store.
- */
-export function logoSrc(c: { logo_url?: string | null; website?: string | null }) {
-  if (c.logo_url && /^https?:\/\//i.test(c.logo_url)) return c.logo_url;
-  const host = c.website
-    ?.trim()
-    .replace(/^https?:\/\//i, '')
-    .replace(/^www\./i, '')
-    .split(/[/?#]/)[0];
-  return host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` : null;
-}
-
 export function buildOrgTree<T extends { id: string; reports_to: string | null }>(
   contacts: T[],
 ): OrgNode<T>[] {
@@ -741,23 +589,6 @@ export const COLD_AFTER_DAYS = 21;
  * right day.
  */
 export const DEFAULT_TIME_ZONE = 'UTC';
-
-export type ClubDetails = {
-  clubName: string;
-  school: string;
-  groupSize: string;
-  visitLength: string;
-  /** IANA zone the club's "today" is reckoned in. See `todayIn` in lib/types. */
-  timeZone: string;
-};
-
-export const CLUB_DEFAULTS: ClubDetails = {
-  clubName: '[YOUR CLUB]',
-  school: '[YOUR SCHOOL]',
-  groupSize: '[GROUP SIZE]',
-  visitLength: '[LENGTH]',
-  timeZone: DEFAULT_TIME_ZONE,
-};
 
 /** True for an IANA zone this runtime can format in; false for typos. */
 export function isValidTimeZone(tz: unknown): tz is string {

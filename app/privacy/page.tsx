@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import { loadPublicClub } from '@/lib/settings';
 
 export const metadata: Metadata = {
-  title: 'Privacy — SimpleCRM',
-  description: 'What SimpleCRM stores, who can see it, and how Google sign-in data is used.',
+  title: 'Privacy — simpleCRM',
+  description: 'What simpleCRM stores, who can see it, and how Google sign-in data is used.',
   // Unlike the rest of the app, this page is meant to be found: Google's OAuth
   // reviewers fetch it, and a noindex would be actively unhelpful.
   robots: { index: true, follow: true },
@@ -30,18 +30,18 @@ export default async function PrivacyPage() {
   return (
     <main className="mx-auto max-w-2xl px-6 py-14">
       <Link href="/login" className="text-sm text-black/50 hover:text-ink">
-        ← SimpleCRM
+        ← simpleCRM
       </Link>
 
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">Privacy</h1>
       <p className="mt-1 text-sm text-black/55">
-        SimpleCRM is a private outreach tracker used by one student club. Last updated{' '}
+        simpleCRM is a private outreach tracker used by one student club. Last updated{' '}
         {new Date('2026-08-24T00:00:00').toLocaleDateString()}.
       </p>
 
       <Section title="The short version">
         <p>
-          SimpleCRM stores the names and contact details of <strong>companies</strong> the club
+          simpleCRM stores the names and contact details of <strong>companies</strong> the club
           approaches, and a record of who spoke to them and when. It is visible only to club
           members who have been added to an allowlist by an administrator. Nothing is sold, shared,
           or used for advertising, and there is no analytics or tracking of any kind.
@@ -50,7 +50,7 @@ export default async function PrivacyPage() {
 
       <Section title="Signing in with Google">
         <p>
-          If you sign in with Google, SimpleCRM receives only your <strong>email address</strong>,{' '}
+          If you sign in with Google, simpleCRM receives only your <strong>email address</strong>,{' '}
           <strong>name</strong>, and <strong>profile picture URL</strong> — the standard{' '}
           <code className="text-[13px]">openid</code>, <code className="text-[13px]">email</code>{' '}
           and <code className="text-[13px]">profile</code> scopes. It requests nothing else: no

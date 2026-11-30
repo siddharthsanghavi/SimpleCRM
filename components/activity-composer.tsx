@@ -63,7 +63,7 @@ export function ActivityComposer({
         />
       </div>
 
-      <input name="subject" placeholder="Subject — e.g. Sent intro deck to their ops lead" className="field" />
+      <input name="subject" placeholder="Subject — e.g. Sent sponsorship deck" className="field" />
       <textarea name="body" rows={3} placeholder="What happened? What's next?" className="field" />
 
       {state?.error && <p className="text-sm text-danger">{state.error}</p>}

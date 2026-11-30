@@ -70,7 +70,7 @@ export function CompanyEvents({
   return (
     <section className="card overflow-hidden">
       <div className="flex items-center justify-between border-b border-black/10 px-5 py-3">
-        <h2 className="text-sm font-semibold">Interviews &amp; meetings</h2>
+        <h2 className="text-sm font-semibold">Tours &amp; meetings</h2>
         <Link href="/calendar" className="text-xs text-black/45 hover:text-ink">
           Calendar →
         </Link>

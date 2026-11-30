@@ -1,11 +1,13 @@
-# SimpleCRM
+# simpleCRM
 
 A lightweight CRM for a club running outreach to companies for tours and sponsorships.
 Tracks companies, the people at them, every touch, and what you owe them next.
 
 Companies on a map and a draggable pipeline board, with an amount and a close
 date behind a weighted funnel. Contacts as a reporting tree, not a flat list.
-Cold-email drafts from templates the club edits itself. Files on the company.
+A calendar for tours and events, capability tags on companies, and deal roles
+on contacts. Cold-email drafts from templates the club edits itself. Files on
+the company.
 Everything anybody does in one activity feed, deletions behind an approval
 queue, and a read-only role for people who should see the pipeline without
 being able to change it.
@@ -13,6 +15,9 @@ being able to change it.
 Built for ~5 people, on free tiers, with security enforced in the database rather
 than in application code.
 
+> **New here? Start with [GUIDE.md](GUIDE.md)** — the complete guide: install,
+> first-time setup, getting your data in, a typical week, and every screen.
+>
 > **Picking this up cold?** Read [HANDOFF.md](HANDOFF.md) first — it records
 > current state, the outstanding blockers, and the traps that have already cost
 > time. [SETUP.md](SETUP.md) covers installing from scratch.

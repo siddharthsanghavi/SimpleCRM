@@ -1,13 +1,12 @@
 'use client';
 
-import { COUNTRIES } from '@/lib/countries';
 import { useState } from 'react';
 import { addLocation, deleteLocation, setPrimaryLocation, updateLocation } from '@/app/actions';
 import { locationLabel, type CompanyLocation } from '@/lib/types';
 
 type Row = Pick<
   CompanyLocation,
-  'id' | 'label' | 'address' | 'city' | 'region' | 'country' | 'county' | 'latitude' | 'geo_precision' | 'is_primary'
+  'id' | 'label' | 'address' | 'city' | 'region' | 'county' | 'latitude' | 'geo_precision' | 'is_primary'
 >;
 
 /**
@@ -106,7 +105,7 @@ export function LocationsPanel({
                 {l.address && (
                   <a
                     href={`https://maps.google.com/?q=${encodeURIComponent(
-                      [l.address, l.city, l.region, l.country].filter(Boolean).join(', '),
+                      [l.address, l.city, l.region].filter(Boolean).join(', '),
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -224,7 +223,7 @@ function LocationFields({
         </div>
         <div>
           <label className="label" htmlFor={`region-${location?.id ?? 'new'}`}>
-            State / province
+            Region
           </label>
           <input
             id={`region-${location?.id ?? 'new'}`}
@@ -232,23 +231,6 @@ function LocationFields({
             defaultValue={location?.region ?? ''}
             className="field"
           />
-        </div>
-        <div>
-          <label className="label" htmlFor={`country-${location?.id ?? 'new'}`}>
-            Country
-          </label>
-          <input
-            id={`country-${location?.id ?? 'new'}`}
-            name="country"
-            defaultValue={location?.country ?? ''}
-            className="field"
-            list={`country-options-${location?.id ?? 'new'}`}
-          />
-          <datalist id={`country-options-${location?.id ?? 'new'}`}>
-            {COUNTRIES.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
         </div>
       </div>
 

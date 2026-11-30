@@ -8,6 +8,7 @@ import {
   canWrite,
   coldFilter,
   daysSince,
+  displayName,
   sinceLabel,
   todayIn,
   dayLabelIn,
@@ -20,6 +21,8 @@ import {
 import { TaskRow } from '@/components/task-row';
 import { ActivityFeed } from '@/components/activity-feed';
 import { loadFeed } from '@/lib/audit';
+import { GoalProgressCard } from '@/components/goal-progress';
+import { loadGoal, loadGoalProgress } from '@/lib/goal';
 import { loadRottingRules, loadTimeZone } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
@@ -30,12 +33,13 @@ export default async function Dashboard() {
   // Two stages, not six. Stage one is everything the queries below depend on:
   // who is signed in (shared with the layout via cache()), the rotting rules
   // that decide which stages can go cold, the zone that decides what "today"
-  // is. Each of those used to be its
+  // is, and the goal whose progress gets counted. Each of those used to be its
   // own await, and every await is a full round trip to Supabase.
-  const [me, rotting, timeZone] = await Promise.all([
+  const [me, rotting, timeZone, goal] = await Promise.all([
     currentProfile(),
     loadRottingRules(),
     loadTimeZone(),
+    loadGoal(),
   ]);
   const writable = canWrite(me);
   const today = todayIn(timeZone);
@@ -44,7 +48,7 @@ export default async function Dashboard() {
   // and counting them in TypeScript caps silently at the API's default row limit
   // — at 1,267 companies the dashboard read "1,000 tracked, 0 contacted", because
   // the one contacted company sorted past the cap.
-  const [total, statusCounts, { data: tasks }, { data: coldRows, count: coldCount }, feed, { data: soon }] =
+  const [total, statusCounts, { data: tasks }, { data: coldRows, count: coldCount }, feed, progress, { data: soon }] =
     await Promise.all([
       supabase.from('companies').select('id', { count: 'exact', head: true }),
       Promise.all(
@@ -66,7 +70,7 @@ export default async function Dashboard() {
       supabase
         .from('companies')
         .select(
-          'id, name, status, last_touch_at',
+          'id, name, status, last_touch_at, profiles!companies_owner_id_fkey(full_name, email)',
           { count: 'exact' },
         )
         .or(coldFilter(rotting))
@@ -75,6 +79,8 @@ export default async function Dashboard() {
       // Not just logged outreach any more: everything anyone did. See
       // supabase/migrations/013_deletions_audit_roles_and_org_chart.sql.
       loadFeed({ limit: 8 }),
+      // Needs the goal and zone from stage one, nothing from this stage.
+      loadGoalProgress(goal, timeZone),
       // The next two weeks of tours and events. Anything already under way
       // still shows, so a tour that started an hour ago is not hidden.
       supabase
@@ -172,6 +178,9 @@ export default async function Dashboard() {
 
           <ul className="divide-y divide-black/[0.06]">
             {cold.map((c) => {
+              const owner = c.profiles as unknown as
+                | { full_name: string | null; email: string }
+                | null;
               const days = daysSince(c.last_touch_at);
               // Bar length is how overdue it is, against the worst on the list.
               // The number alone reads flat; the bar makes the top of the list
@@ -195,6 +204,12 @@ export default async function Dashboard() {
                         {STATUS_LABELS[c.status as Status]}
                       </span>
                     </span>
+
+                    {owner && (
+                      <span className="hidden w-20 shrink-0 truncate text-xs text-black/45 lg:block">
+                        {displayName(owner)}
+                      </span>
+                    )}
 
                     <span className="flex shrink-0 items-center gap-2">
                       <span
@@ -253,6 +268,7 @@ export default async function Dashboard() {
         </section>
       )}
 
+      <GoalProgressCard progress={progress} metric={goal.metric} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="card overflow-hidden">

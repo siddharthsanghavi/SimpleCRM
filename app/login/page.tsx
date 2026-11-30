@@ -178,8 +178,8 @@ function LoginForm() {
 
   return (
     <div className="card w-full max-w-sm p-8">
-      <h1 className="text-xl font-semibold">SimpleCRM</h1>
-      <p className="mt-1 text-sm text-black/55">Personal CRM</p>
+      <h1 className="text-xl font-semibold">simpleCRM</h1>
+      <p className="mt-1 text-sm text-black/55">Club outreach tracker</p>
 
       {state !== 'sent' && googleReady && (
         <div className="mt-6">

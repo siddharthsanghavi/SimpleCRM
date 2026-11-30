@@ -35,7 +35,7 @@ Deno.serve(async (request) => {
   }
 
   const resendKey = Deno.env.get('RESEND_API_KEY');
-  const from = Deno.env.get('DIGEST_FROM') ?? 'SimpleCRM <onboarding@resend.dev>';
+  const from = Deno.env.get('DIGEST_FROM') ?? 'simpleCRM <onboarding@resend.dev>';
   if (!resendKey) {
     return new Response('RESEND_API_KEY is not set', { status: 500 });
   }

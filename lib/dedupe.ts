@@ -96,37 +96,3 @@ export function findDuplicate(
 
   return null;
 }
-
-/**
- * `findDuplicate` against a growing list, without rescanning it per row: the
- * same three checks in the same order, answered from maps. A 2,000-row import
- * into a 30,000-company CRM is 60 million comparisons the plain way.
- */
-export function duplicateIndex(existing: Candidate[]) {
-  const byName = new Map<string, Candidate>();
-  const byDomain = new Map<string, Candidate>();
-  const byTidied = new Map<string, Candidate>();
-  const add = (row: Candidate) => {
-    const name = row.name.trim().toLowerCase();
-    if (!byName.has(name)) byName.set(name, row);
-    const domain = domainOf(row.website);
-    if (domain && !byDomain.has(domain)) byDomain.set(domain, row);
-    const tidied = normaliseCompanyName(row.name);
-    if (tidied && !byTidied.has(tidied)) byTidied.set(tidied, row);
-  };
-  existing.forEach(add);
-
-  const find = (candidate: { name: string; website?: string | null }): DuplicateMatch | null => {
-    const same = byName.get(candidate.name.trim().toLowerCase());
-    if (same) return { reason: 'same name', existing: same };
-    const domain = domainOf(candidate.website);
-    const site = domain ? byDomain.get(domain) : undefined;
-    if (site) return { reason: 'same website', existing: site };
-    const tidied = normaliseCompanyName(candidate.name);
-    const close = tidied ? byTidied.get(tidied) : undefined;
-    if (close) return { reason: 'same name once tidied', existing: close };
-    return null;
-  };
-
-  return { add, find };
-}

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useState } from 'react';
 import { saveClubDetails } from '@/app/actions';
-import type { ClubDetails } from '@/lib/types';
+import type { ClubDetails } from '@/lib/cold-email';
 import { isValidTimeZone } from '@/lib/types';
 
 type State = { error?: string; ok?: boolean } | null;
@@ -62,11 +62,10 @@ export function ClubDetailsForm({ club, isAdmin }: { club: ClubDetails; isAdmin:
 
   return (
     <form action={action} className="mt-4 grid gap-3 sm:grid-cols-2">
-      {/* Stored under the club-era keys; the labels are what changed. */}
-      <Field name="clubName" label="Your headline" value={club.clubName} placeholder="Mechatronics student · robotics & controls" disabled={!isAdmin} />
-      <Field name="school" label="School or current employer" value={club.school} placeholder="Riverbend University" disabled={!isAdmin} />
-      <input type="hidden" name="groupSize" value={club.groupSize.startsWith('[') ? '' : club.groupSize} />
-      <input type="hidden" name="visitLength" value={club.visitLength.startsWith('[') ? '' : club.visitLength} />
+      <Field name="clubName" label="Club name" value={club.clubName} placeholder="Engineering Society" disabled={!isAdmin} />
+      <Field name="school" label="School or university" value={club.school} placeholder="Riverbend University" disabled={!isAdmin} />
+      <Field name="groupSize" label="Group size" value={club.groupSize} placeholder="20" disabled={!isAdmin} />
+      <Field name="visitLength" label="Visit length" value={club.visitLength} placeholder="two hours" disabled={!isAdmin} />
 
       <label className="block text-xs text-black/45 sm:col-span-2">
         Time zone
@@ -85,7 +84,7 @@ export function ClubDetailsForm({ club, isAdmin }: { club: ClubDetails; isAdmin:
         </select>
         <span className="mt-1 block text-xs text-black/40">
           Decides when “today” ends for due tasks and the daily outreach goal. On UTC, a task due
-          today in New York goes overdue at 8pm.
+          today in Georgia goes overdue at 8pm.
           {isAdmin && detected && detected !== timeZone && (
             <>
               {' '}
@@ -113,7 +112,7 @@ export function ClubDetailsForm({ club, isAdmin }: { club: ClubDetails; isAdmin:
           </div>
         ) : (
           <p className="text-xs text-black/45">
-            Only an admin can change these.
+            Only admins can change these — they appear in mail the whole club sends.
           </p>
         )}
       </div>

@@ -3,8 +3,8 @@ import type { Metadata } from 'next';
 import { loadPublicClub } from '@/lib/settings';
 
 export const metadata: Metadata = {
-  title: 'Terms of use — SimpleCRM',
-  description: 'Terms for club members using SimpleCRM.',
+  title: 'Terms of use — simpleCRM',
+  description: 'Terms for club members using simpleCRM.',
   robots: { index: true, follow: true },
 };
 
@@ -21,7 +21,7 @@ export default async function TermsPage() {
   return (
     <main className="mx-auto max-w-2xl px-6 py-14">
       <Link href="/login" className="text-sm text-black/50 hover:text-ink">
-        ← SimpleCRM
+        ← simpleCRM
       </Link>
 
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">Terms of use</h1>
@@ -31,7 +31,7 @@ export default async function TermsPage() {
 
       <Section title="What this is">
         <p>
-          SimpleCRM is a private tool for {club}
+          simpleCRM is a private tool for {club}
           {school ? ` at ${school}` : ''}, used to track outreach to companies for plant tours and
           sponsorship. It is not a commercial product, nothing is charged for it, and it is not
           offered to the general public.

@@ -63,3 +63,57 @@ export function RottingRulesForm({ rules, isAdmin }: { rules: RottingRules; isAd
     </form>
   );
 }
+
+/**
+ * Hand one member's work to another.
+ *
+ * Sits next to Remove on the members list, because removing somebody without
+ * moving their work is the mistake it exists to prevent: their companies keep
+ * an owner who no longer exists, and the going-cold list quietly stops making
+ * sense. Moving to nobody is allowed — sometimes the work goes back in the pool.
+ */
+export function HandoffForm({
+  member,
+  members,
+}: {
+  member: Pick<Profile, 'id' | 'full_name' | 'email'>;
+  members: Pick<Profile, 'id' | 'full_name' | 'email'>[];
+}) {
+  const [state, action, pending] = useActionState<State, FormData>(
+    async (_prev, formData) => (await reassignMember(formData)) ?? null,
+    null,
+  );
+
+  const others = members.filter((m) => m.id !== member.id);
+
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-1.5">
+      <input type="hidden" name="from_member" value={member.id} />
+      <select
+        name="to_member"
+        defaultValue=""
+        aria-label={`Move work from ${member.email} to`}
+        className="field w-32 py-1 text-xs"
+      >
+        <option value="">Nobody</option>
+        {others.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.full_name?.trim() || m.email.split('@')[0]}
+          </option>
+        ))}
+      </select>
+
+      <button className="text-xs text-black/45 hover:text-ink" disabled={pending}>
+        {pending ? 'Moving…' : 'Hand off'}
+      </button>
+
+      {state?.ok && (
+        <span className="text-xs text-success">
+          Moved {state.companies} compan{state.companies === 1 ? 'y' : 'ies'} and {state.tasks} task
+          {state.tasks === 1 ? '' : 's'}.
+        </span>
+      )}
+      {state?.error && <span className="text-xs text-danger">{state.error}</span>}
+    </form>
+  );
+}

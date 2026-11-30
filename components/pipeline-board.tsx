@@ -16,8 +16,10 @@ export type BoardCompany = {
   name: string;
   status: Status;
   city: string | null;
+  tier: string | null;
   amount: number | null;
   last_touch_at: string | null;
+  owner: string | null;
   cold: boolean;
 };
 
@@ -98,6 +100,11 @@ export function PipelineBoard({
                 <span className="text-xs tabular-nums text-black/40">{inStage.length}</span>
               </div>
 
+              {total > 0 && (
+                <div className="px-1 pb-2 text-[11px] tabular-nums text-black/40">
+                  {money(total)}
+                </div>
+              )}
 
               <ul className="space-y-1.5">
                 {inStage.map((c) => (
@@ -119,9 +126,13 @@ export function PipelineBoard({
 
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-black/45">
                       {c.city && <span>{c.city}</span>}
+                      {c.amount !== null && (
+                        <span className="tabular-nums text-black/60">{money(c.amount)}</span>
+                      )}
                     </div>
 
-                    <div className="mt-1 flex items-center justify-end gap-2 text-[11px]">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="truncate text-black/40">{c.owner ?? 'Unassigned'}</span>
                       <span className={c.cold ? 'font-medium text-warn' : 'text-black/35'}>
                         {sinceLabel(c.last_touch_at)}
                       </span>

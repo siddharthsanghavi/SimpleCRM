@@ -1,9 +1,8 @@
 'use client';
 
-import { COUNTRIES } from '@/lib/countries';
 import { useActionState } from 'react';
 import { saveCompany } from '@/app/actions';
-import { COMPANY_TYPES, INDUSTRIES, INTERESTS, INTEREST_LABELS, STATUS_LABELS, STATUSES, type Company } from '@/lib/types';
+import { INTERESTS, STATUS_LABELS, STATUSES, TIERS, type Company } from '@/lib/types';
 
 type State = { error?: string; ok?: boolean } | null;
 
@@ -20,12 +19,7 @@ export function CompanyForm({
   location,
 }: {
   company?: Company;
-  location?: {
-    address: string | null;
-    city: string | null;
-    region: string | null;
-    country?: string | null;
-  } | null;
+  location?: { address: string | null; city: string | null; region: string | null } | null;
 }) {
   const [state, action, pending] = useActionState<State, FormData>(
     async (_prev, formData) => (await saveCompany(formData)) ?? null,
@@ -58,27 +52,12 @@ export function CompanyForm({
         </div>
 
         <div>
-          <label className="label" htmlFor="logo_url">
-            Logo link
-          </label>
-          <input
-            id="logo_url"
-            name="logo_url"
-            type="url"
-            defaultValue={company?.logo_url ?? ''}
-            placeholder="https://… (blank uses the website's icon)"
-            className="field"
-          />
-        </div>
-
-        <div>
           <label className="label" htmlFor="industry">
             Industry
           </label>
           <input
             id="industry"
             name="industry"
-            list="industries"
             defaultValue={company?.industry ?? ''}
             className="field"
           />
@@ -103,10 +82,10 @@ export function CompanyForm({
         </div>
 
         <fieldset>
-          <legend className="label">Interested in</legend>
+          <legend className="label">We want</legend>
           <div className="flex gap-4 pt-1.5">
             {INTERESTS.map((i) => (
-              <label key={i} className="flex items-center gap-2 text-sm">
+              <label key={i} className="flex items-center gap-2 text-sm capitalize">
                 <input
                   type="checkbox"
                   name="interest"
@@ -114,7 +93,7 @@ export function CompanyForm({
                   defaultChecked={company?.interest?.includes(i)}
                   className="h-4 w-4 rounded border-black/25"
                 />
-                {INTEREST_LABELS[i]}
+                {i}
               </label>
             ))}
           </div>
@@ -128,20 +107,23 @@ export function CompanyForm({
             id="type"
             name="type"
             defaultValue={company?.type ?? ''}
-            list="company-types"
-            placeholder="Startup, Enterprise, Agency…"
+            placeholder="OEM, Integrator…"
             className="field"
           />
-          <datalist id="industries">
-            {INDUSTRIES.map((i) => (
-              <option key={i} value={i} />
+        </div>
+
+        <div>
+          <label className="label" htmlFor="tier">
+            Tier
+          </label>
+          <select id="tier" name="tier" defaultValue={company?.tier ?? ''} className="field">
+            <option value="">Unrated</option>
+            {TIERS.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
             ))}
-          </datalist>
-          <datalist id="company-types">
-            {COMPANY_TYPES.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
+          </select>
         </div>
 
         <div>
@@ -153,28 +135,9 @@ export function CompanyForm({
 
         <div>
           <label className="label" htmlFor="region">
-            State / province
+            Region
           </label>
           <input id="region" name="region" defaultValue={location?.region ?? ''} className="field" />
-        </div>
-
-        <div>
-          <label className="label" htmlFor="country">
-            Country
-          </label>
-          <input
-            id="country"
-            name="country"
-            defaultValue={location?.country ?? ''}
-            placeholder="United States, Germany, Japan…"
-            className="field"
-            list="country-options"
-          />
-          <datalist id="country-options">
-            {COUNTRIES.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
         </div>
 
         <div>
@@ -182,6 +145,36 @@ export function CompanyForm({
             Phone
           </label>
           <input id="phone" name="phone" defaultValue={company?.phone ?? ''} className="field" />
+        </div>
+
+        <div>
+          <label className="label" htmlFor="amount">
+            Amount
+          </label>
+          <input
+            id="amount"
+            name="amount"
+            inputMode="decimal"
+            placeholder="2500"
+            defaultValue={company?.amount ?? ''}
+            className="field"
+          />
+        </div>
+
+        <div>
+          <label className="label" htmlFor="close_date">
+            {/* Required before a company can be marked committed — the database
+                refuses it otherwise, so the field says why here rather than
+                letting somebody discover it from an error. */}
+            Close date
+          </label>
+          <input
+            id="close_date"
+            name="close_date"
+            type="date"
+            defaultValue={company?.close_date ?? ''}
+            className="field"
+          />
         </div>
 
         <div>

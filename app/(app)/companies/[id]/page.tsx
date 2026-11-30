@@ -12,6 +12,7 @@ import {
   STATUS_LABELS,
   STATUS_STYLES,
   STATUSES,
+  TIER_STYLES,
   canWrite,
   displayName,
   isCold,
@@ -28,13 +29,13 @@ import {
   type Status,
 } from '@/lib/types';
 import { CompanyForm } from '@/components/company-form';
+import { OwnerPicker } from '@/components/owner-picker';
+import { TierPicker } from '@/components/tier-picker';
 import { ActivityComposer } from '@/components/activity-composer';
 import { ContactForm } from '@/components/contact-form';
-import { OrgChart } from '@/components/org-chart';
-import { CompanyFamily, type FamilyMember } from '@/components/company-family';
-import { CompanyLogo } from '@/components/company-logo';
 import { ContactTree } from '@/components/contact-tree';
 import { AttachContact, type UnlinkedContact } from '@/components/attach-contact';
+import { ColdEmail } from '@/components/cold-email';
 import { Attachments, type AttachmentRow } from '@/components/attachments';
 import { LocationsPanel } from '@/components/locations-panel';
 import { CompanyEvents, type CompanyEventRow } from '@/components/company-events';
@@ -44,7 +45,7 @@ import { QuickTaskForm } from '@/components/quick-task-form';
 import { TaskRow } from '@/components/task-row';
 import { ActivityFeed } from '@/components/activity-feed';
 import { loadFeed } from '@/lib/audit';
-import { loadClubDetails, loadRottingRules } from '@/lib/settings';
+import { loadClubDetails, loadRottingRules, loadTemplates } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,33 +63,17 @@ export default async function CompanyPage({
   const { data: company } = await supabase.from('companies').select('*').eq('id', id).maybeSingle();
   if (!company) notFound();
 
-  // The whole family: climb to the top parent, then take every level below it.
-  const FAMILY = 'id, name, parent_id, type, website, logo_url';
-  let rootId: string = company.id;
-  for (let up = company.parent_id as string | null, i = 0; up && i < 20; i++) {
-    rootId = up;
-    const { data: p } = await supabase.from('companies').select('parent_id').eq('id', up).maybeSingle();
-    up = (p?.parent_id as string | null) ?? null;
-  }
-  const { data: rootRow } = await supabase.from('companies').select(FAMILY).eq('id', rootId).maybeSingle();
-  const family: FamilyMember[] = rootRow ? [rootRow as FamilyMember] : [];
-  for (let level = [rootId], i = 0; level.length && i < 20; i++) {
-    const { data: kids } = await supabase.from('companies').select(FAMILY).in('parent_id', level);
-    const fresh = ((kids ?? []) as FamilyMember[]).filter((k) => !family.some((f) => f.id === k.id));
-    family.push(...fresh);
-    level = fresh.map((k) => k.id);
-  }
-  const parent = family.find((f) => f.id === company.parent_id);
-
   const [
     { data: locations },
     { data: contacts },
     { data: unlinked },
     { data: activities },
     { data: tasks },
+    { data: members },
     history,
     { data: request },
     me,
+    templates,
     club,
     rotting,
     { data: files },
@@ -97,7 +82,7 @@ export default async function CompanyPage({
   ] = await Promise.all([
     supabase
       .from('company_locations')
-      .select('id, label, address, city, region, country, county, latitude, geo_precision, is_primary')
+      .select('id, label, address, city, region, county, latitude, geo_precision, is_primary')
       .eq('company_id', id)
       // Primary first, then whatever order the club put them in.
       .order('is_primary', { ascending: false })
@@ -124,6 +109,7 @@ export default async function CompanyPage({
       .eq('company_id', id)
       .order('done')
       .order('due_date', { nullsFirst: false }),
+    supabase.from('profiles').select('id, full_name, email').order('email'),
     // The company's own slice of the activity feed — status moves, edits,
     // contacts, tasks and outreach, in the order they happened.
     loadFeed({ companyId: id, limit: 30 }),
@@ -134,6 +120,7 @@ export default async function CompanyPage({
       .eq('status', 'pending')
       .maybeSingle(),
     currentProfile(),
+    loadTemplates(),
     loadClubDetails(),
     loadRottingRules(),
     supabase
@@ -179,7 +166,7 @@ export default async function CompanyPage({
   const c = company as Company;
   type LocationRow = Pick<
     CompanyLocation,
-    'id' | 'label' | 'address' | 'city' | 'region' | 'country' | 'county' | 'latitude' | 'geo_precision' | 'is_primary'
+    'id' | 'label' | 'address' | 'city' | 'region' | 'county' | 'latitude' | 'geo_precision' | 'is_primary'
   >;
   const places = (locations ?? []) as LocationRow[];
   const place = primaryLocation(places);
@@ -278,18 +265,8 @@ export default async function CompanyPage({
         </Link>
 
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <CompanyLogo company={c} size={44} />
-            <div>
+          <div>
             <h1 className="text-2xl font-semibold tracking-tight">{c.name}</h1>
-            {parent && (
-              <div className="text-sm text-black/50">
-                Part of{' '}
-                <Link href={`/companies/${parent.id}`} className="underline hover:text-ink">
-                  {parent.name}
-                </Link>
-              </div>
-            )}
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-black/55">
               {c.website && (
                 <a
@@ -303,6 +280,7 @@ export default async function CompanyPage({
               )}
               {c.industry && <span>{c.industry}</span>}
               {c.phone && <a href={`tel:${c.phone}`}>{c.phone}</a>}
+              {c.tier && <span className={`chip ${TIER_STYLES[c.tier] ?? ''}`}>{c.tier}</span>}
               {(c.interest ?? []).map((i) => (
                 <span key={i} className="chip bg-black/[0.05] text-black/60">
                   {i}
@@ -311,24 +289,26 @@ export default async function CompanyPage({
             </div>
 
             <div className="mt-1 text-sm text-black/45">
-              {[c.type, [place?.city, place?.region, place?.country].filter(Boolean).join(' · ')]
+              {[c.type, [place?.city, place?.region].filter(Boolean).join(' · ')]
                 .filter(Boolean)
                 .join(' — ')}
               {places.length > 1 && ` · ${places.length} locations`}
               {c.employees ? ` · ~${c.employees.toLocaleString()} employees` : ''}
-            </div>
-            <div className="mt-2">
-              <CompanyFamily
-                family={family}
-                currentId={c.id}
-                companyName={c.name}
-                writable={writable}
-              />
-            </div>
+              {c.amount !== null && (
+                <>
+                  {' · '}
+                  <span className="font-medium text-black/70">{money(c.amount)}</span>
+                  {c.close_date && ` by ${new Date(c.close_date).toLocaleDateString()}`}
+                </>
+              )}
             </div>
 
             <div className="mt-1 text-sm">
-              <span className="text-black/45">Last touched </span>
+              <span className="text-black/45">Assigned to </span>
+              <span className={c.owner_id ? 'font-medium' : 'text-black/40'}>
+                {displayName((members ?? []).find((m) => m.id === c.owner_id))}
+              </span>
+              <span className="text-black/45"> · last touched </span>
               <span
                 className={
                   isCold(c.status, c.last_touch_at, rotting) ? 'font-medium text-warn' : 'font-medium'
@@ -342,6 +322,8 @@ export default async function CompanyPage({
           {writable ? (
             <div className="flex items-center gap-2">
               <StatusPicker companyId={id} status={c.status} />
+              <OwnerPicker companyId={id} ownerId={c.owner_id} members={members ?? []} />
+              <TierPicker companyId={id} tier={c.tier} />
               <Link href={`/companies/${id}?edit=1`} className="btn-ghost py-1.5">
                 Edit
               </Link>
@@ -415,6 +397,25 @@ export default async function CompanyPage({
 
           <LocationsPanel companyId={id} locations={places} writable={writable} />
 
+          {/* Drafting is reading — a viewer can prepare an email for somebody
+              else to send, and only "Log as sent" writes. */}
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold">Cold email</h2>
+            <p className="mt-1 text-sm text-black/55">
+              A starting point, not a finished letter. Edit it before you send it.
+            </p>
+            <div className="mt-3">
+              <ColdEmail
+                company={{ ...c, city: place?.city ?? null }}
+                contacts={(contacts ?? []) as never}
+                sender={{ name: displayName(me), email: me?.email ?? '' }}
+                templates={templates}
+                club={club}
+                canLog={writable}
+              />
+            </div>
+          </section>
+
           {writable && (
             <section className="card p-5">
               <h2 className="text-sm font-semibold">Log activity</h2>
@@ -475,17 +476,9 @@ export default async function CompanyPage({
           <section className="card overflow-hidden">
             <div className="flex items-center justify-between border-b border-black/10 px-5 py-3">
               <h2 className="text-sm font-semibold">Contacts</h2>
-              <div className="flex items-center gap-2">
-                <OrgChart
-                  contacts={(contacts ?? []) as never}
-                  companyId={id}
-                  companyName={c.name}
-                  writable={writable}
-                />
-                <span className={`chip ${STATUS_STYLES[c.status as Status]}`}>
-                  {STATUS_LABELS[c.status as Status]}
-                </span>
-              </div>
+              <span className={`chip ${STATUS_STYLES[c.status as Status]}`}>
+                {STATUS_LABELS[c.status as Status]}
+              </span>
             </div>
 
             {/* The usual reason a warm conversation never turns into a tour:

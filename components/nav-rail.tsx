@@ -9,15 +9,14 @@ export type RailCounts = {
   companies: number | null;
   contacts: number | null;
   tasks: number | null;
+  /** Signed-in members, shown against Settings, where they are managed. */
+  members: number | null;
+  deletions: number | null;
 };
 
 const NAV = [
   { href: '/', label: 'Dashboard', key: null },
   { href: '/companies', label: 'Companies', key: 'companies' },
-  { href: '/investors', label: 'Investors', key: null },
-  { href: '/nonprofits', label: 'Nonprofits', key: null },
-  { href: '/discover', label: 'Discover', key: null },
-  { href: '/network', label: 'Company web', key: null },
   { href: '/pipeline', label: 'Pipeline', key: null },
   { href: '/calendar', label: 'Calendar', key: null },
   { href: '/map', label: 'Map', key: null },
@@ -25,7 +24,11 @@ const NAV = [
   { href: '/tasks', label: 'Tasks', key: 'tasks' },
   { href: '/activity', label: 'Activity', key: null },
   { href: '/import', label: 'Import / Export', key: null },
-  { href: '/settings', label: 'Settings', key: null },
+  { href: '/settings', label: 'Settings', key: 'members' },
+  // Sits by Members because it is the other "who is allowed to do what" page.
+  // The count is pending requests only — a badge for a log nobody has to act on
+  // would be a permanent, meaningless number.
+  { href: '/deletions', label: 'Deletions', key: 'deletions' },
   { href: '/guide', label: 'Guide', key: null },
 ] as const;
 
@@ -177,7 +180,7 @@ function Wordmark() {
       >
         EZ
       </span>
-      <span className="text-[15px] font-semibold tracking-tight">SimpleCRM</span>
+      <span className="text-[15px] font-semibold tracking-tight">simpleCRM</span>
     </span>
   );
 }
