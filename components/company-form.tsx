@@ -19,7 +19,12 @@ export function CompanyForm({
   location,
 }: {
   company?: Company;
-  location?: { address: string | null; city: string | null; region: string | null } | null;
+  location?: {
+    address: string | null;
+    city: string | null;
+    region: string | null;
+    country?: string | null;
+  } | null;
 }) {
   const [state, action, pending] = useActionState<State, FormData>(
     async (_prev, formData) => (await saveCompany(formData)) ?? null,
@@ -135,9 +140,16 @@ export function CompanyForm({
 
         <div>
           <label className="label" htmlFor="region">
-            Region
+            State / province
           </label>
           <input id="region" name="region" defaultValue={location?.region ?? ''} className="field" />
+        </div>
+
+        <div>
+          <label className="label" htmlFor="country">
+            Country
+          </label>
+          <input id="country" name="country" defaultValue={location?.country ?? ''} className="field" />
         </div>
 
         <div>

@@ -33,7 +33,7 @@ export default async function PipelinePage() {
     amount: number | string | null;
     last_touch_at: string | null;
     archived_at: string | null;
-    company_locations: { city: string | null; region: string | null; is_primary: boolean }[] | null;
+    company_locations: { city: string | null; region: string | null; country: string | null; is_primary: boolean }[] | null;
     profiles: { full_name: string | null; email: string } | null;
   };
 
@@ -46,7 +46,7 @@ export default async function PipelinePage() {
       supabase
         .from('companies')
         .select(
-          'id, name, status, owner_id, tier, amount, last_touch_at, archived_at, company_locations(city, region, is_primary), profiles!companies_owner_id_fkey(full_name, email)',
+          'id, name, status, owner_id, tier, amount, last_touch_at, archived_at, company_locations(city, region, country, is_primary), profiles!companies_owner_id_fkey(full_name, email)',
         )
         .is('archived_at', null)
         .order('name')

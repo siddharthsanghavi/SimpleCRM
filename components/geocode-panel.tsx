@@ -6,8 +6,8 @@ import { runGeocodeBatch, type GeocodeResult } from '@/app/geocode-actions';
 /**
  * Runs the geocoder in batches, one after another, until nothing is left.
  *
- * Deliberately sequential rather than one big job: the Census batch endpoint is
- * a free public service, an Edge Function has a wall-clock limit, and a run
+ * Deliberately sequential rather than one big job: OpenStreetMap's Nominatim is
+ * a free public service that allows one request a second, an Edge Function has a wall-clock limit, and a run
  * that dies half way through should leave completed work saved. Each batch
  * commits on its own, so stopping is always safe and resuming is just pressing
  * the button again.
@@ -27,7 +27,7 @@ export function GeocodePanel({ pending }: { pending: number }) {
 
     let guard = 0; // never loop forever if the server stops making progress
     while (guard++ < 40) {
-      const r: GeocodeResult = await runGeocodeBatch(100);
+      const r: GeocodeResult = await runGeocodeBatch(40);
 
       if (r.error) {
         setError(r.error);
@@ -53,8 +53,9 @@ export function GeocodePanel({ pending }: { pending: number }) {
       <h2 className="text-sm font-semibold">Improve map locations</h2>
       <p className="mt-1 text-sm leading-relaxed text-black/60">
         Most pins sit on the centre of their town, which can be several kilometres from the actual
-        building. This looks up the street address with the US Census geocoder and moves the pin —
-        free, and it only saves a result that lands in Georgia and close to the town we already had.
+        building. This looks up the street address with OpenStreetMap, anywhere in the world, and
+        moves the pin. It only saves a result in the right country and close to the town we already
+        had. It runs at about 40 addresses a minute.
       </p>
 
       {left > 0 ? (

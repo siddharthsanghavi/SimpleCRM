@@ -169,6 +169,7 @@ export type Company = {
    */
   location_regions: string[];
   location_cities: string[];
+  location_countries: string[];
   /** What the company does — "CNC", "Robotics", "AS9100". Free text, see 018. */
   capabilities: string[];
   /** What the club expects this to be worth, if anything. */
@@ -268,9 +269,11 @@ export type CompanyLocation = {
   label: string | null;
   address: string | null;
   city: string | null;
+  /** State / province. */
   region: string | null;
+  country: string | null;
   county: string | null;
-  /** Map grouping, derived from the point by `ez_area`. */
+  /** Legacy map grouping; no longer derived from the point (see 020). */
   area: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -296,16 +299,27 @@ export function locationLabel(l: {
   address?: string | null;
   city?: string | null;
   region?: string | null;
+  country?: string | null;
 }): string {
-  const place = [l.address, l.city, l.region].filter(Boolean).join(', ');
+  const place = [l.address, l.city, l.region, l.country].filter(Boolean).join(', ');
   if (l.label && place) return `${l.label} — ${place}`;
   return l.label || place || 'Unnamed location';
 }
 
-/** The short form for a list row or a search hit: city, else region. */
-export function locationSummary(l: { city?: string | null; region?: string | null } | null) {
+/**
+ * The country a deployment is mostly in. Places there read "Atlanta"; places
+ * anywhere else read "Munich, Germany".
+ */
+export const HOME_COUNTRY = process.env.NEXT_PUBLIC_HOME_COUNTRY || 'United States';
+
+/** The short form for a list row or a search hit: city, else state / province. */
+export function locationSummary(
+  l: { city?: string | null; region?: string | null; country?: string | null } | null,
+) {
   if (!l) return null;
-  return l.city || l.region || null;
+  const place = l.city || l.region;
+  if (place && l.country && l.country !== HOME_COUNTRY) return `${place}, ${l.country}`;
+  return place || l.country || null;
 }
 
 export type Contact = {

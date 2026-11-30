@@ -110,8 +110,9 @@ export async function saveCompany(formData: FormData) {
     address: text(formData.get('address')),
     city: text(formData.get('city')),
     region: text(formData.get('region')),
+    country: text(formData.get('country')),
   };
-  const hasPlace = Boolean(place.address || place.city || place.region);
+  const hasPlace = Boolean(place.address || place.city || place.region || place.country);
 
   if (id) {
     const { error } = await supabase.from('companies').update(record).eq('id', id);
@@ -303,6 +304,7 @@ function locationFields(formData: FormData) {
     address: text(formData.get('address')),
     city: text(formData.get('city')),
     region: text(formData.get('region')),
+    country: text(formData.get('country')),
     county: text(formData.get('county')),
   };
 }
@@ -321,8 +323,8 @@ export async function addLocation(formData: FormData) {
   if (!companyId) return { error: 'No company given.' };
 
   const fields = locationFields(formData);
-  if (!fields.address && !fields.city && !fields.region) {
-    return { error: 'Give the location an address, a city or a region.' };
+  if (!fields.address && !fields.city && !fields.region && !fields.country) {
+    return { error: 'Give the location an address, a city, a state / province or a country.' };
   }
 
   // A new location is never primary unless asked for; the database promotes it
@@ -347,8 +349,8 @@ export async function updateLocation(formData: FormData) {
   if (!id || !companyId) return { error: 'No location given.' };
 
   const fields = locationFields(formData);
-  if (!fields.address && !fields.city && !fields.region) {
-    return { error: 'Give the location an address, a city or a region.' };
+  if (!fields.address && !fields.city && !fields.region && !fields.country) {
+    return { error: 'Give the location an address, a city, a state / province or a country.' };
   }
 
   // Editing the address invalidates the point: the coordinates still describe
@@ -356,12 +358,16 @@ export async function updateLocation(formData: FormData) {
   // geocoder's queue rather than leaving a pin on the wrong building.
   const { data: before } = await supabase
     .from('company_locations')
-    .select('address, city')
+    .select('address, city, region, country')
     .eq('id', id)
     .maybeSingle();
 
   const moved =
-    before && (before.address !== fields.address || before.city !== fields.city);
+    before &&
+    (before.address !== fields.address ||
+      before.city !== fields.city ||
+      before.region !== fields.region ||
+      before.country !== fields.country);
 
   const { error } = await supabase
     .from('company_locations')

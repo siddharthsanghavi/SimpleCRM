@@ -20,6 +20,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
     county: string | null;
     area: string | null;
     region: string | null;
+    country: string | null;
     latitude: number;
     longitude: number;
     geo_precision: string | null;
@@ -44,7 +45,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
       .from('company_locations')
       .select(
         // One literal: supabase-js parses the select string as a type.
-        'id, company_id, label, city, county, area, region, latitude, longitude, geo_precision, companies!inner(id, name, type, tier, status, owner_id, profiles!companies_owner_id_fkey(full_name, email))',
+        'id, company_id, label, city, county, area, region, country, latitude, longitude, geo_precision, companies!inner(id, name, type, tier, status, owner_id, profiles!companies_owner_id_fkey(full_name, email))',
       )
       .not('latitude', 'is', null)
       .order('id')
@@ -80,6 +81,7 @@ export default async function MapPage({ searchParams }: { searchParams: Promise<
     county: r.county,
     area: r.area,
     region: r.region,
+    country: r.country,
     type: r.companies.type,
     tier: r.companies.tier,
     status: r.companies.status,
