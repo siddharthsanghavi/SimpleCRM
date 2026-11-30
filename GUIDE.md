@@ -1,6 +1,6 @@
-# simpleCRM — The Complete Guide
+# ClubCRM — The Complete Guide
 
-simpleCRM is a small, free CRM for a team running outreach to organisations —
+ClubCRM is a small, free CRM for a team running outreach to organisations —
 built for a student club asking manufacturers for plant tours and sponsorship,
 and just as usable by any small group that works a list of companies together.
 
@@ -52,8 +52,8 @@ You need about 45 minutes the first time. Nothing here costs money.
 The full, click-by-click instructions are in [SETUP.md](SETUP.md). In outline:
 
 1. **Unzip** this folder somewhere that is **not** synced (not OneDrive, Dropbox
-   or iCloud — sync services corrupt `node_modules`). `C:\Git\simpleCRM` or
-   `~/code/simpleCRM` are good.
+   or iCloud — sync services corrupt `node_modules`). `C:\Git\ClubCRM` or
+   `~/code/ClubCRM` are good.
 2. **Install dependencies:**
    ```bash
    npm install
@@ -186,7 +186,7 @@ do, the map works but its region bubbles will be named after Georgia.
 ### 3.1 Importing companies — *Import / Export*
 
 Choose **Companies**, pick a CSV file, check the preview, and press
-**Import _N_ companies**. Nothing is written yet: simpleCRM first checks the file
+**Import _N_ companies**. Nothing is written yet: ClubCRM first checks the file
 and, if any rows look like companies you already have ("Pennine Print Works,
 Inc." vs "Pennine Print Works"), shows them for review. **Tick** any that are
 genuinely different — two sites of one firm, say — then press **Import** (or
@@ -262,7 +262,7 @@ to yourself in one go.
 **Writing the first email.** Open a company. In **Cold email**, the right
 template is pre-selected for its status and the right contact for its email
 address. Edit the draft, then **Open in mail app** (it sends from *your*
-account and lands in your Sent folder) or **Copy**. Back in simpleCRM, press
+account and lands in your Sent folder) or **Copy**. Back in ClubCRM, press
 **Log as sent** — this is what keeps the company off the going-cold list.
 
 **After a call.** In **Log activity**, choose *call*, add a line about what
@@ -585,7 +585,7 @@ select * from capability_counts();
 | Tasks go overdue in the evening; the daily goal resets early | Set the **time zone** in Settings → Club. |
 | A calendar entry is on the wrong day | Same — the time zone. |
 | The map is empty | Locations need coordinates; see [3.3](#33-putting-companies-on-the-map). |
-| The site shows "simpleCRM is not configured" | The two `NEXT_PUBLIC_…` variables are missing in Vercel. Add them and **redeploy** — they are baked in at build time. |
+| The site shows "ClubCRM is not configured" | The two `NEXT_PUBLIC_…` variables are missing in Vercel. Add them and **redeploy** — they are baked in at build time. |
 | `invalid distance code`, phantom missing modules when installing | The folder is inside OneDrive/Dropbox/iCloud. Move it. |
 | A change in Settings doesn't stick | Only admins can change club settings; the form says so. |
 | A member can't delete a company | By design — they can request deletion; an admin decides. |
@@ -597,7 +597,7 @@ select * from capability_counts();
 ## 11. Free-tier limits
 
 - **Sign-in emails**: Supabase's built-in email sender allows only a few emails
-  per hour for the whole project. simpleCRM counts them and tells you when
+  per hour for the whole project. ClubCRM counts them and tells you when
   you're close (Settings → Members). Google sign-in has no such limit.
 - **Database**: 500 MB — tens of thousands of companies.
 - **Files**: 1 GB of storage on Supabase's free plan; each file up to 10 MB.
@@ -629,6 +629,6 @@ select * from capability_counts();
 
 ---
 
-*For setup detail see [SETUP.md](SETUP.md). For adapting simpleCRM to another
+*For setup detail see [SETUP.md](SETUP.md). For adapting ClubCRM to another
 organisation, region or vocabulary see [MAKE-IT-YOURS.md](MAKE-IT-YOURS.md).
 For how it's built and the traps worth knowing see [HANDOFF.md](HANDOFF.md).*

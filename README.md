@@ -1,4 +1,4 @@
-# simpleCRM
+# ClubCRM
 
 A lightweight CRM for a club running outreach to companies for tours and sponsorships.
 Tracks companies, the people at them, every touch, and what you owe them next.

@@ -40,7 +40,7 @@ def query(params):
     url = 'https://nominatim.openstreetmap.org/search?' + urllib.parse.urlencode(
         {**params, 'format': 'jsonv2', 'limit': 1, 'countrycodes': 'us', 'state': STATE})
     req = urllib.request.Request(url, headers={
-        'User-Agent': 'simpleCRM-club-outreach/1.0 (one-off geocode)', 'Accept-Language': 'en'})
+        'User-Agent': 'ClubCRM-club-outreach/1.0 (one-off geocode)', 'Accept-Language': 'en'})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 

@@ -1,4 +1,4 @@
-# simpleCRM — roadmap
+# ClubCRM — roadmap
 
 Features agreed but not yet built, in the order they were picked. Numbering is
 kept from the original list so it matches how they were discussed; it is not a

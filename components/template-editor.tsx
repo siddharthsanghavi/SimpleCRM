@@ -311,7 +311,7 @@ function Form({
             instead of eating the rest of the sentence in somebody's inbox. */}
         {/\{\{\s*[a-z_]+\s*\}\}/i.test(render(body, {})) && (
           <p className="text-xs text-warn">
-            Some {'{{fields}}'} above are not ones simpleCRM knows. They will be sent exactly as written.
+            Some {'{{fields}}'} above are not ones ClubCRM knows. They will be sent exactly as written.
           </p>
         )}
       </div>

@@ -20,7 +20,7 @@ export default async function GuidePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">How to use simpleCRM</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">How to use ClubCRM</h1>
         <p className="mt-1 text-sm text-black/55">
           Read it through, or jump to the part you need. Last updated{' '}
           {new Date(LAST_UPDATED + 'T00:00:00').toLocaleDateString()}.

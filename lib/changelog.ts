@@ -17,7 +17,7 @@ export type Change = {
 export const CHANGELOG: Change[] = [
   {
     date: '2026-10-08',
-    title: 'simpleCRM, first release',
+    title: 'ClubCRM, first release',
     notes: [
       'Companies with any number of locations, a capability tag list, an owner, a tier, a status and an optional sponsorship amount and close date. Filter, search, save views, and act on many at once.',
       'Contacts drawn as an org chart, grouped by division and indented by reporting line, each marked as champion, decision-maker, technical contact or gatekeeper.',

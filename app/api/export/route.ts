@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
   return new NextResponse(csv, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="simplecrm-${table}-${date}.csv"`,
+      'Content-Disposition': `attachment; filename="clubcrm-${table}-${date}.csv"`,
       'Cache-Control': 'no-store',
     },
   });

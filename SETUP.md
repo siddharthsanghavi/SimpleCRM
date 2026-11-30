@@ -1,6 +1,6 @@
-# simpleCRM — Setup Guide
+# ClubCRM — Setup Guide
 
-Everything needed to get simpleCRM running on a new machine, from nothing to a
+Everything needed to get ClubCRM running on a new machine, from nothing to a
 deployed app. Do the parts in order — Part E needs a URL that Part D produces.
 
 **Time:** ~30 minutes, mostly waiting on installs and Supabase provisioning.
@@ -75,7 +75,7 @@ git clone <your-fork-url>
 > `~/code/` instead. This has already bitten this project once.
 
 ```bash
-cd simpleCRM && npm install
+cd ClubCRM && npm install
 ```
 
 ---
@@ -176,7 +176,7 @@ Admin lets you delete records you didn't create and manage the allowlist.
    ```
 
 2. [vercel.com](https://vercel.com) → sign in with GitHub → **Add New → Project**
-   → import `simpleCRM`. It auto-detects Next.js; change nothing in build settings.
+   → import `ClubCRM`. It auto-detects Next.js; change nothing in build settings.
 
 3. **Before deploying**, add both environment variables — same values as
    `.env.local`:
@@ -187,7 +187,7 @@ Admin lets you delete records you didn't create and manage the allowlist.
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | your anon key |
    | `AUTH_RATE_SALT` | optional; any random string (see above) |
 
-4. **Deploy**, then copy your URL (`https://simplecrm-something.vercel.app`).
+4. **Deploy**, then copy your URL (`https://clubcrm-something.vercel.app`).
 
 ---
 
@@ -197,9 +197,9 @@ Admin lets you delete records you didn't create and manage the allowlist.
 
 Supabase → **Authentication** → **URL Configuration**:
 
-- **Site URL:** `https://simplecrm-something.vercel.app`
+- **Site URL:** `https://clubcrm-something.vercel.app`
 - **Redirect URLs:** add **both**
-  - `https://simplecrm-something.vercel.app/auth/callback`
+  - `https://clubcrm-something.vercel.app/auth/callback`
   - `http://localhost:3000/auth/callback`
 
 Keeping the localhost entry means you can still develop locally.
@@ -233,7 +233,7 @@ Everything is free. There is nothing metered and no card required.
 
 **Google Auth Platform → Get started** (first visit only):
 
-- App name: anything the club will recognise, e.g. `simpleCRM`
+- App name: anything the club will recognise, e.g. `ClubCRM`
 - User support email: yours
 - Audience: **External**
 - Contact email: yours, then agree and create
@@ -246,7 +246,7 @@ because sign-in only uses non-sensitive scopes (`openid`, `email`, `profile`).
 **Clients tab → Create client:**
 
 - Application type: **Web application**
-- Name: anything, e.g. `simpleCRM web`
+- Name: anything, e.g. `ClubCRM web`
 - **Authorised redirect URIs → Add URI**, and paste your Supabase callback:
 
   ```
@@ -255,7 +255,7 @@ because sign-in only uses non-sensitive scopes (`openid`, `email`, `profile`).
 
   The ref is in Supabase → Project Settings → General. **This is the step people
   get wrong:** it is Supabase's URL, not your app's. Google hands the user to
-  Supabase, and Supabase then redirects to simpleCRM. Putting the Vercel URL here
+  Supabase, and Supabase then redirects to ClubCRM. Putting the Vercel URL here
   produces a `redirect_uri_mismatch` error at sign-in.
 
 Create it, then copy the **Client ID** and **Client secret**.

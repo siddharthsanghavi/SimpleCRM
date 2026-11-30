@@ -1,4 +1,4 @@
--- simpleCRM schema. Run this once in the Supabase SQL editor.
+-- ClubCRM schema. Run this once in the Supabase SQL editor.
 -- Security model: an email must be in `allowed_emails` before a profile is created
 -- for it. Every table's RLS policy requires a profile row, so a stranger who signs
 -- up sees an empty database rather than your data.

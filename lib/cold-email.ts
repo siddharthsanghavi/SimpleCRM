@@ -171,7 +171,7 @@ export function templatesToMarkdown(templates: EmailTemplate[]): string {
   const out: string[] = [
     '# Email templates',
     '',
-    'Exported from simpleCRM. Edit and import this file back to update them.',
+    'Exported from ClubCRM. Edit and import this file back to update them.',
     'Merge fields look like {{company}} — see the list at the bottom.',
     '',
   ];

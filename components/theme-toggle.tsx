@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-const KEY = 'simplecrm-theme';
+const KEY = 'clubcrm-theme';
 const MODES = ['light', 'system', 'dark'] as const;
 type Mode = (typeof MODES)[number];
 

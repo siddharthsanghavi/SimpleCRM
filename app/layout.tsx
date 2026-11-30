@@ -15,7 +15,7 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: 'simpleCRM',
+  title: 'ClubCRM',
   description: 'Club outreach tracker for tours and sponsorships',
   robots: { index: false, follow: false },
 };
@@ -37,7 +37,7 @@ export const viewport: Viewport = {
  */
 const APPLY_THEME = `
 (function(){try{
-  var t = localStorage.getItem('simplecrm-theme') || 'system';
+  var t = localStorage.getItem('clubcrm-theme') || 'system';
   var dark = t === 'dark' || (t === 'system' &&
     window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);

@@ -180,7 +180,7 @@ function Wordmark() {
       >
         EZ
       </span>
-      <span className="text-[15px] font-semibold tracking-tight">simpleCRM</span>
+      <span className="text-[15px] font-semibold tracking-tight">ClubCRM</span>
     </span>
   );
 }
