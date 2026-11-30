@@ -85,7 +85,7 @@ cd ClubCRM && npm install
 ### 1. Create the project
 
 1. Sign up at [supabase.com](https://supabase.com) → **New project**.
-2. **Name:** `simplecrm` · **Region:** closest to your club · **Plan:** Free.
+2. **Name:** `clubcrm` · **Region:** closest to your club · **Plan:** Free.
 3. **Database password:** generate one and save it in your password manager.
    You won't need it for this app, but it's unrecoverable.
 4. On the creation screen:
