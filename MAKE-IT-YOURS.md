@@ -1,4 +1,4 @@
-# Making simpleCRM your own
+# Making SimpleCRM your own
 
 This repo is one club's outreach tracker. It is deliberately small and
 deliberately opinionated, and most of it will fit another group unchanged — but

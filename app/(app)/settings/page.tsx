@@ -1,21 +1,14 @@
 import Link from 'next/link';
 import { ClubDetailsForm } from '@/components/club-details-form';
-import { OutreachGoalForm } from '@/components/outreach-goal-form';
 import { RottingRulesForm } from '@/components/season-forms';
-import { MembersPanel } from '@/components/members-panel';
-import { TemplateEditor } from '@/components/template-editor';
 import { currentProfile } from '@/lib/supabase';
-import { loadClubDetails, loadRottingRules, loadTemplates } from '@/lib/settings';
-import { loadGoal } from '@/lib/goal';
-import { canWrite, displayName } from '@/lib/types';
+import { loadClubDetails, loadRottingRules } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const TABS = [
-  { id: 'club', label: 'Club' },
-  { id: 'templates', label: 'Email templates' },
-  { id: 'members', label: 'Members' },
+  { id: 'club', label: 'You' },
 ] as const;
 
 type Tab = (typeof TABS)[number]['id'];
@@ -45,8 +38,7 @@ export default async function SettingsPage({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-black/55">
-          The club, its people, and the letters it sends. Everything here is shared — change it and
-          everyone sees the change.
+          Your details and time zone, and when a company counts as going cold.
         </p>
       </div>
 
@@ -66,33 +58,23 @@ export default async function SettingsPage({
 
       {active === 'club' && <ClubSection isAdmin={isAdmin} />}
 
-      {active === 'templates' && (
-        <TemplatesSection
-          me={{ name: displayName(me), email: me?.email ?? '' }}
-          canEdit={canWrite(me)}
-        />
-      )}
-
-      {active === 'members' && <MembersPanel />}
     </div>
   );
 }
 
 async function ClubSection({ isAdmin }: { isAdmin: boolean }) {
-  const [club, goal, rotting] = await Promise.all([
+  const [club, rotting] = await Promise.all([
     loadClubDetails(),
-    loadGoal(),
     loadRottingRules(),
   ]);
-  const incomplete = Object.values(club).some((v) => v.startsWith('['));
+  const incomplete = [club.clubName, club.school].some((v) => v.startsWith('['));
 
   return (
     <>
     <section className="card p-5">
-      <h2 className="text-sm font-semibold">Club details</h2>
+      <h2 className="text-sm font-semibold">Your details</h2>
       <p className="mt-1 text-sm text-black/55">
-        Merged into every email draft. Fill these in once and nobody has to retype them — until you
-        do, drafts go out carrying visible placeholders.
+        Your headline, school or employer, and the time zone “today” is counted in.
       </p>
 
       {incomplete && (
@@ -103,16 +85,6 @@ async function ClubSection({ isAdmin }: { isAdmin: boolean }) {
 
       <ClubDetailsForm club={club} isAdmin={isAdmin} />
 
-    </section>
-
-    <section className="card mt-6 p-5">
-      <h2 className="text-sm font-semibold">Outreach goal</h2>
-      <p className="mt-1 text-sm text-black/55">
-        How much contact the club means to make. Set any of the three — leave a box empty and that
-        one simply is not tracked. Progress shows on the dashboard.
-      </p>
-
-      <OutreachGoalForm goal={goal} isAdmin={isAdmin} />
     </section>
 
     <section className="card mt-6 p-5">
@@ -128,15 +100,3 @@ async function ClubSection({ isAdmin }: { isAdmin: boolean }) {
     </>
   );
 }
-
-async function TemplatesSection({
-  me,
-  canEdit,
-}: {
-  me: { name: string; email: string };
-  canEdit: boolean;
-}) {
-  const [templates, club] = await Promise.all([loadTemplates(), loadClubDetails()]);
-  return <TemplateEditor templates={templates} club={club} me={me} canEdit={canEdit} />;
-}
-

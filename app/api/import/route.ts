@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import { currentProfile, serverClient } from '@/lib/supabase';
-import { findDuplicate, type DuplicateMatch } from '@/lib/dedupe';
+import { currentProfile, selectAll, serverClient } from '@/lib/supabase';
+import { duplicateIndex, type DuplicateMatch } from '@/lib/dedupe';
 import { INTERESTS, STATUSES, normalizeTag, type Status } from '@/lib/types';
 
+// Per request, not per file: the importer sends a big file in batches of this
+// size, which keeps each body well under Vercel's 4.5 MB limit.
 const MAX_ROWS = 2000;
+export const maxDuration = 60;
 
 type Row = Record<string, string>;
 
@@ -131,7 +134,8 @@ export async function POST(request: Request) {
           place: {
             address: clean(row.address),
             city: clean(row.city),
-            region: clean(row.region),
+            region: clean(row.region ?? row.state ?? row.province),
+            country: clean(row.country),
           },
         },
       ];
@@ -140,8 +144,13 @@ export async function POST(request: Request) {
     // Near matches, not just exact ones: "Pennine Print Works, Inc." and
     // "Pennine Print Works" are the same factory, and importing both forks the
     // directory in a way nobody notices for a term.
-    const { data: existing } = await supabase.from('companies').select('id, name, website');
-    const known = [...((existing ?? []) as { id: string; name: string; website: string | null }[])];
+    // Paged: a plain select stops at PostgREST's 1,000-row cap, and every
+    // company past it would be waved through as new.
+    const { data: existing, error: readError } = await selectAll((from, to) =>
+      supabase.from('companies').select('id, name, website').order('id').range(from, to),
+    );
+    if (readError) return NextResponse.json({ error: readError.message }, { status: 400 });
+    const known = duplicateIndex((existing ?? []) as { id: string; name: string; website: string | null }[]);
 
     // Rows the importer has already looked at and said "add it anyway".
     const forced = new Set(
@@ -154,18 +163,18 @@ export async function POST(request: Request) {
       if (forced.has(c.name.trim().toLowerCase())) {
         // Still added to `known`, so a file listing the same new company twice
         // does not import it twice.
-        known.push({ id: 'pending', name: c.name, website: c.website });
+        known.add({ id: 'pending', name: c.name, website: c.website });
         return true;
       }
 
-      const match = findDuplicate(c, known);
+      const match = known.find(c);
       if (match) {
         skipped++;
         duplicates.push({ name: c.name, reason: match.reason, existing: match.existing.name });
         return false;
       }
 
-      known.push({ id: 'pending', name: c.name, website: c.website });
+      known.add({ id: 'pending', name: c.name, website: c.website });
       return true;
     });
 
@@ -177,6 +186,7 @@ export async function POST(request: Request) {
         wouldCreate: fresh.length,
         skipped,
         duplicates: duplicates.slice(0, 50),
+        duplicateCount: duplicates.length,
         errors,
       });
     }
@@ -195,7 +205,7 @@ export async function POST(request: Request) {
     // on it.
     const locations = ids
       .map((id, i) => ({ ...places[i], company_id: id, is_primary: true, created_by: profile.id }))
-      .filter((l) => l.address || l.city || l.region);
+      .filter((l) => l.address || l.city || l.region || l.country);
 
     if (locations.length) {
       const placed = await insertChunked(supabase, 'company_locations', locations);
@@ -214,7 +224,9 @@ export async function POST(request: Request) {
 
   // Contacts: resolve the optional `company` column to an id by name so an
   // imported list links up with companies you already track.
-  const { data: companies } = await supabase.from('companies').select('id, name');
+  const { data: companies } = await selectAll((from, to) =>
+    supabase.from('companies').select('id, name').order('id').range(from, to),
+  );
   const byName = new Map((companies ?? []).map((c) => [c.name.trim().toLowerCase(), c.id]));
 
   const payload = rows.flatMap((row, i) => {

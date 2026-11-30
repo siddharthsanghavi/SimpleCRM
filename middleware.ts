@@ -23,7 +23,7 @@ export async function middleware(request: NextRequest) {
     ].filter(Boolean) as string[];
 
     const body =
-      `simpleCRM is not configured: ${missing.join(' and ')} ` +
+      `SimpleCRM is not configured: ${missing.join(' and ')} ` +
       `${missing.length > 1 ? 'are' : 'is'} missing.\n\n` +
       `Set them in your hosting environment, then REDEPLOY — these values are ` +
       `baked in at build time, so saving them alone will not fix this.\n`;

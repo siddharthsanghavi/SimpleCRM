@@ -1,4 +1,4 @@
--- simpleCRM schema. Run this once in the Supabase SQL editor.
+-- SimpleCRM schema. Run this once in the Supabase SQL editor.
 -- Security model: an email must be in `allowed_emails` before a profile is created
 -- for it. Every table's RLS policy requires a profile row, so a stranger who signs
 -- up sees an empty database rather than your data.
@@ -2541,6 +2541,277 @@ drop trigger if exists events_audit on events;
 create trigger events_audit
   after insert or update or delete on events
   for each row execute function audit_event();
+
+-- ========================================== international locations
+-- Mirrored from supabase/migrations/021_international_locations.sql.
+--
+--   1. country   -- a location gets a country; companies mirror them for filters
+--   2. backfill  -- the Georgia sub-regions become region 'Georgia', country US
+--   3. geocoding -- set_location_point stops deriving a Georgia-only area
+--
+-- `area` stays as a column but is no longer computed: it now just keeps the old
+-- Georgia sub-region ("Metro Atlanta - North") a location was filed under, so
+-- that detail is not thrown away. ez_area() is dropped.
+
+-- ========================================================== 1. country
+
+alter table company_locations add column if not exists country text;
+create index if not exists company_locations_country_idx on company_locations (country);
+
+alter table companies add column if not exists location_countries text[] not null default '{}';
+create index if not exists companies_location_countries_idx on companies using gin (location_countries);
+
+create or replace function refresh_company_places(p_company_id uuid)
+returns void
+language sql
+security definer set search_path = public, pg_temp
+as $$
+  with places as (
+    select coalesce(array_agg(distinct l.region order by l.region)
+                    filter (where l.region is not null), '{}') as regions,
+           coalesce(array_agg(distinct l.city order by l.city)
+                    filter (where l.city is not null), '{}') as cities,
+           coalesce(array_agg(distinct l.country order by l.country)
+                    filter (where l.country is not null), '{}') as countries
+    from company_locations l
+    where l.company_id = p_company_id
+  )
+  update companies c
+     set location_regions   = places.regions,
+         location_cities    = places.cities,
+         location_countries = places.countries
+    from places
+   where c.id = p_company_id
+     and (c.location_regions   is distinct from places.regions
+       or c.location_cities    is distinct from places.cities
+       or c.location_countries is distinct from places.countries);
+$$;
+
+revoke execute on function refresh_company_places(uuid) from anon, authenticated, public;
+
+-- The mirror column is bookkeeping, not an edit worth an audit line.
+create or replace function audit_ignored_column(col text)
+returns boolean
+language sql
+immutable
+as $$
+  select col in ('updated_at', 'last_touch_at', 'tier_rank', 'area', 'geo_precision',
+                 'archived_at', 'latitude', 'longitude',
+                 'location_regions', 'location_cities', 'location_countries');
+$$;
+
+-- ========================================================== 2. backfill
+
+-- Every location on file came from the Georgia list. Only rows not yet given a
+-- country are touched, so a re-run cannot clobber anything entered since.
+-- Triggers are off for the rewrite: a thousand "edited location" lines in the
+-- activity feed would bury everything real, and the place mirror is rebuilt
+-- by hand straight after.
+alter table company_locations disable trigger user;
+
+update company_locations
+   set area    = coalesce(region, area),
+       region  = 'Georgia',
+       country = 'United States'
+ where country is null;
+
+alter table company_locations enable trigger user;
+
+select refresh_company_places(id) from companies;
+
+-- ========================================================= 3. geocoding
+
+create or replace function set_location_point(p_id uuid, p_lat double precision, p_lon double precision)
+returns void
+language plpgsql
+security definer set search_path = public, pg_temp
+as $$
+begin
+  update company_locations
+     set latitude      = p_lat,
+         longitude     = p_lon,
+         geo_precision = 'address'
+   where id = p_id;
+end;
+$$;
+
+revoke execute on function set_location_point(uuid, double precision, double precision)
+  from anon, authenticated, public;
+
+drop function if exists ez_area(double precision, double precision);
+
+-- 023: company logos by link, and parent companies.
+--
+-- `logo_url` is a link, never an upload: the image stays on whoever hosts it, so
+-- it costs no Storage. Left empty, the app falls back to the website's icon.
+--
+-- `parent_id` makes companies a tree the same way `reports_to` makes contacts
+-- one: Amazon above its fulfilment centres, a group above its plants. Deleting
+-- a parent leaves the children standing, just without a parent.
+--
+-- Safe to re-run; mirror into supabase/schema.sql before the bootstrap marker.
+
+alter table companies add column if not exists logo_url text;
+alter table companies add column if not exists parent_id uuid references companies(id) on delete set null;
+create index if not exists companies_parent_id_idx on companies (parent_id);
+
+-- A company cannot be its own ancestor. Walk up from the new parent; meeting
+-- ourselves means the move would close a loop.
+create or replace function companies_parent_guard()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+declare
+  cursor_id uuid := new.parent_id;
+  steps int := 0;
+begin
+  if new.parent_id is null then
+    return new;
+  end if;
+  while cursor_id is not null loop
+    if cursor_id = new.id then
+      raise exception 'A company cannot sit under one of its own subsidiaries.';
+    end if;
+    steps := steps + 1;
+    if steps > 50 then
+      raise exception 'Company family is too deep.';
+    end if;
+    select parent_id into cursor_id from companies where id = cursor_id;
+  end loop;
+  return new;
+end;
+$$;
+
+drop trigger if exists companies_parent_guard on companies;
+create trigger companies_parent_guard
+  before insert or update of parent_id on companies
+  for each row execute function companies_parent_guard();
+
+-- ========================================== company relations
+-- Mirrored from supabase/migrations/025_company_relations.sql.
+-- 025: who invests in and owns whom.
+--
+-- One row per link between two companies: `source_id` (the investor, owner or
+-- acquirer) and `target_id` (the company they back or own). Investment firms
+-- are ordinary companies with type 'Investor / VC', so a firm's page, logo and
+-- contacts work like any other company's. The web on /network draws these.
+--
+-- `parent_id` (023) stays the tree for sites and subsidiaries; an "owner" link
+-- here is for stakes and acquisitions that are not a site of the parent.
+--
+-- Safe to re-run; mirror into supabase/schema.sql before the bootstrap marker.
+
+create table if not exists company_relations (
+  id          uuid primary key default uuid_generate_v4(),
+  source_id   uuid not null references companies on delete cascade,
+  target_id   uuid not null references companies on delete cascade,
+  kind        text not null default 'investor' check (kind in ('investor', 'owner', 'acquirer')),
+  round       text,          -- "Series B"
+  round_date  date,
+  amount      text,          -- as reported: "$580000000"
+  source      text,          -- where the link came from: "Hunter", "manual"
+  created_by  uuid references profiles on delete set null,
+  created_at  timestamptz not null default now(),
+  check (source_id <> target_id)
+);
+-- One link per pair, kind and round: re-enriching tops up, never duplicates.
+create unique index if not exists company_relations_unique_idx
+  on company_relations (source_id, target_id, kind, coalesce(round, ''));
+create index if not exists company_relations_target_idx on company_relations (target_id);
+
+alter table company_relations enable row level security;
+do $$
+begin
+  if not exists (select 1 from pg_policies where tablename='company_relations' and policyname='company_relations_read') then
+    create policy company_relations_read on company_relations for select using ((select has_access()));
+  end if;
+  if not exists (select 1 from pg_policies where tablename='company_relations' and policyname='company_relations_insert') then
+    create policy company_relations_insert on company_relations for insert with check ((select is_member()));
+  end if;
+  if not exists (select 1 from pg_policies where tablename='company_relations' and policyname='company_relations_update') then
+    create policy company_relations_update on company_relations for update
+      using ((select is_member())) with check ((select is_member()));
+  end if;
+  if not exists (select 1 from pg_policies where tablename='company_relations' and policyname='company_relations_delete') then
+    create policy company_relations_delete on company_relations for delete using ((select is_member()));
+  end if;
+end $$;
+
+-- When a company was last enriched, so a sweep skips what it has already paid for.
+alter table companies add column if not exists enriched_at timestamptz;
+
+-- 026: organization category (see migrations/026_company_category.sql)
+alter table companies add column if not exists category text not null default 'company';
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'companies_category_check') then
+    alter table companies add constraint companies_category_check
+      check (category in ('company', 'investor', 'nonprofit', 'university', 'government'));
+  end if;
+end $$;
+create index if not exists companies_category_idx on companies (category);
+
+update companies set category = 'investor'
+where category = 'company' and type = 'Investor / VC';
+
+update companies set category = 'university'
+where category = 'company'
+  and name ~* '\y(university|college|institute of technology|polytechnic)\y';
+
+update companies set category = 'government'
+where category = 'company'
+  and name ~* '\y(department of|office of|agency|administration|authority|commission|national laboratory|air force|army|navy|nasa|naval|depot)\y'
+  and name !~* '\y(llc|inc|ltd)\y';
+
+update companies set category = 'nonprofit'
+where category = 'company'
+  and name ~* '\y(foundation|nonprofit|non-profit|society|association|coalition|council|institute)\y';
+
+-- 027: lookup functions (see migrations/027_lookup_functions.sql)
+-- Distinct values for the Companies and Map filter menus.
+create or replace function company_facets()
+returns jsonb
+language sql stable security invoker set search_path = public
+as $$
+  select jsonb_build_object(
+    'types', coalesce((select jsonb_agg(t order by t) from (select distinct type t from companies where type is not null) x), '[]'),
+    'regions', coalesce((select jsonb_agg(r order by r) from (select distinct region r from company_locations where region is not null) x), '[]'),
+    'countries', coalesce((select jsonb_agg(c order by c) from (select distinct country c from company_locations where country is not null) x), '[]')
+  );
+$$;
+
+-- The cities with the most located companies, for Discover's suggestions.
+create or replace function top_cities(p_country text, p_limit int default 40)
+returns table (city text, region text, n bigint)
+language sql stable security invoker set search_path = public
+as $$
+  select city, region, count(*) n
+  from company_locations
+  where country = p_country and city is not null and region is not null
+  group by city, region
+  order by n desc
+  limit p_limit;
+$$;
+
+-- Which of a batch of candidate companies the CRM already has, matched by the
+-- first label of the website domain or by name without bracketed site notes.
+-- Callers do the exact comparison on the few rows that come back.
+create or replace function company_candidates(p_stems text[], p_names text[])
+returns table (name text, website text)
+language sql stable security invoker set search_path = public
+as $$
+  select c.name, c.website
+  from companies c
+  where (c.website is not null
+         and split_part(regexp_replace(lower(c.website), '^(https?://)?(www\.)?', ''), '.', 1) = any (p_stems))
+     or lower(trim(regexp_replace(c.name, '\s*\(.*?\)', '', 'g'))) = any (p_names)
+  limit 5000;
+$$;
+
+grant execute on function company_facets() to authenticated;
+grant execute on function top_cities(text, int) to authenticated;
+grant execute on function company_candidates(text[], text[]) to authenticated;
 
 -- ---------------------------------------------------------------- bootstrap
 -- Replace with your own address, run it, then sign in once to create your user.

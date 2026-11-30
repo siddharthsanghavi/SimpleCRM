@@ -18,6 +18,7 @@
     "papaparse": "^5.4.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "read-excel-file": "^9.3.14",
     "server-only": "^0.0.1"
   },
   "devDependencies": {

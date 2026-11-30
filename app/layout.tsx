@@ -15,8 +15,8 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: 'simpleCRM',
-  description: 'Club outreach tracker for tours and sponsorships',
+  title: 'SimpleCRM',
+  description: 'A lightweight CRM for outreach, partners and relationships',
   robots: { index: false, follow: false },
 };
 

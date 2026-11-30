@@ -1,5 +1,6 @@
 'use server';
 
+import { normaliseCountry } from '@/lib/countries';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { currentProfile, serverClient } from '@/lib/supabase';
@@ -10,14 +11,13 @@ import {
   EVENT_KINDS,
   INTERESTS,
   STATUSES,
-  TIERS,
   isValidTimeZone,
   normalizeTag,
+  todayIn,
   zonedToInstant,
 } from '@/lib/types';
 import { loadTimeZone } from '@/lib/settings';
 import { normalizeViewQuery } from '@/lib/views';
-import { slugify, templatesFromMarkdown } from '@/lib/cold-email';
 
 /** Signed in and on the allowlist. Says nothing about what they may change. */
 async function requireProfile() {
@@ -90,17 +90,14 @@ export async function saveCompany(formData: FormData) {
   const record = {
     name,
     website: text(formData.get('website')),
+    logo_url: text(formData.get('logo_url')),
     industry: text(formData.get('industry')),
     status: oneOf(formData.get('status'), STATUSES, 'prospect'),
     interest: formData.getAll('interest').filter((i): i is string => INTERESTS.includes(i as never)),
     notes: text(formData.get('notes')),
     type: text(formData.get('type')),
-    tier: text(formData.get('tier')),
     phone: text(formData.get('phone')),
     employees: Number.isFinite(employees) ? employees : null,
-    owner_id: text(formData.get('owner_id')),
-    amount: money(formData.get('amount')),
-    close_date: text(formData.get('close_date')),
   };
 
   // The form still carries one address, because "add a company" should not
@@ -110,8 +107,9 @@ export async function saveCompany(formData: FormData) {
     address: text(formData.get('address')),
     city: text(formData.get('city')),
     region: text(formData.get('region')),
+    country: normaliseCountry(text(formData.get('country'))),
   };
-  const hasPlace = Boolean(place.address || place.city || place.region);
+  const hasPlace = Boolean(place.address || place.city || place.region || place.country);
 
   if (id) {
     const { error } = await supabase.from('companies').update(record).eq('id', id);
@@ -303,6 +301,7 @@ function locationFields(formData: FormData) {
     address: text(formData.get('address')),
     city: text(formData.get('city')),
     region: text(formData.get('region')),
+    country: normaliseCountry(text(formData.get('country'))),
     county: text(formData.get('county')),
   };
 }
@@ -321,8 +320,8 @@ export async function addLocation(formData: FormData) {
   if (!companyId) return { error: 'No company given.' };
 
   const fields = locationFields(formData);
-  if (!fields.address && !fields.city && !fields.region) {
-    return { error: 'Give the location an address, a city or a region.' };
+  if (!fields.address && !fields.city && !fields.region && !fields.country) {
+    return { error: 'Give the location an address, a city, a region or a country.' };
   }
 
   // A new location is never primary unless asked for; the database promotes it
@@ -347,8 +346,8 @@ export async function updateLocation(formData: FormData) {
   if (!id || !companyId) return { error: 'No location given.' };
 
   const fields = locationFields(formData);
-  if (!fields.address && !fields.city && !fields.region) {
-    return { error: 'Give the location an address, a city or a region.' };
+  if (!fields.address && !fields.city && !fields.region && !fields.country) {
+    return { error: 'Give the location an address, a city, a region or a country.' };
   }
 
   // Editing the address invalidates the point: the coordinates still describe
@@ -356,16 +355,19 @@ export async function updateLocation(formData: FormData) {
   // geocoder's queue rather than leaving a pin on the wrong building.
   const { data: before } = await supabase
     .from('company_locations')
-    .select('address, city')
+    .select('address, city, country')
     .eq('id', id)
     .maybeSingle();
 
   const moved =
-    before && (before.address !== fields.address || before.city !== fields.city);
+    before &&
+    (before.address !== fields.address ||
+      before.city !== fields.city ||
+      before.country !== fields.country);
 
   const { error } = await supabase
     .from('company_locations')
-    .update(moved ? { ...fields, latitude: null, longitude: null, geo_precision: null, area: null } : fields)
+    .update(moved ? { ...fields, latitude: null, longitude: null, geo_precision: null } : fields)
     .eq('id', id);
   if (error) return { error: error.message };
 
@@ -450,45 +452,6 @@ export async function setCompanyArchived(formData: FormData) {
   revalidatePath(`/companies/${id}`);
   revalidatePath('/pipeline');
   revalidatePath('/map');
-}
-
-/**
- * Set (or clear) a company's tier.
- *
- * Tier is the club's own judgement of how promising a company is, and it
- * changes as you learn things — so it belongs next to status and owner rather
- * than buried in the edit form. An empty value clears it back to unrated, which
- * is a real state: a newly added company nobody has assessed yet.
- *
- * `tier_rank` is a generated column, so list ordering follows automatically.
- */
-export async function setCompanyTier(formData: FormData) {
-  const { supabase } = await requireMember();
-  const id = text(formData.get('id'));
-  if (!id) return;
-
-  const raw = text(formData.get('tier'));
-  const tier = raw && TIERS.includes(raw as never) ? raw : null;
-
-  await supabase.from('companies').update({ tier }).eq('id', id);
-
-  revalidatePath(`/companies/${id}`);
-  revalidatePath('/companies');
-  revalidatePath('/map');
-}
-
-/** Assign (or unassign) a club member as the owner of a company. */
-export async function setCompanyOwner(formData: FormData) {
-  const { supabase } = await requireMember();
-  const id = text(formData.get('id'));
-  if (!id) return;
-
-  const owner = text(formData.get('owner_id'));
-  await supabase.from('companies').update({ owner_id: owner }).eq('id', id);
-
-  revalidatePath(`/companies/${id}`);
-  revalidatePath('/companies');
-  revalidatePath('/pipeline');
 }
 
 /** Assign a task to a club member. */
@@ -647,6 +610,43 @@ export async function setContactPlacement(formData: FormData) {
   return { ok: true };
 }
 
+/**
+ * Put a company under a parent, or take it out of its family with an empty
+ * parent. The database refuses loops, so the error is passed back as written.
+ */
+export async function setCompanyParent(formData: FormData) {
+  const { supabase } = await requireMember();
+  const id = text(formData.get('id'));
+  if (!id) return;
+  const parent = text(formData.get('parent_id'));
+
+  const { error } = await supabase
+    .from('companies')
+    .update({ parent_id: parent === id ? null : parent })
+    .eq('id', id);
+  if (error) return { error: error.message };
+
+  const from = text(formData.get('from'));
+  if (from) revalidatePath(`/companies/${from}`);
+  revalidatePath('/companies');
+  return { ok: true };
+}
+
+/** Companies whose name matches, for the family tree's "add" box. */
+export async function searchCompanies(q: string) {
+  const { supabase } = await requireMember();
+  const term = q.trim().replace(/[%_,()]/g, ' ');
+  if (term.length < 2) return [];
+  const { data } = await supabase
+    .from('companies')
+    .select('id, name, parent_id')
+    .ilike('name', `%${term}%`)
+    .is('archived_at', null)
+    .order('name')
+    .limit(8);
+  return data ?? [];
+}
+
 export async function deleteContact(formData: FormData) {
   const { supabase } = await requireMember();
   const id = text(formData.get('id'));
@@ -654,37 +654,6 @@ export async function deleteContact(formData: FormData) {
 
   await supabase.from('contacts').delete().eq('id', id);
   revalidatePath('/contacts');
-}
-
-/**
- * Record that a cold email went out.
- *
- * Called from the composer's "Log as sent", which is a claim by the member
- * rather than something the app observed — nothing here sends mail, so the app
- * cannot know. It writes the same kind of `activity` row the composer on the
- * company page writes, which is what keeps "last touched" honest and stops the
- * company drifting onto the going-cold list after somebody actually wrote to it.
- */
-export async function logDraftedEmail(formData: FormData) {
-  const { profile, supabase } = await requireMember();
-
-  const company_id = text(formData.get('company_id'));
-  const subject = text(formData.get('subject'));
-  if (!company_id || !subject) return;
-
-  const { error } = await supabase.from('activities').insert({
-    company_id,
-    contact_id: text(formData.get('contact_id')),
-    type: 'email',
-    subject,
-    occurred_at: new Date().toISOString(),
-    created_by: profile.id,
-  });
-  if (error) return { error: error.message };
-
-  revalidatePath(`/companies/${company_id}`);
-  revalidatePath('/');
-  return { ok: true };
 }
 
 // ----------------------------------------------------------------- activities
@@ -804,47 +773,14 @@ export async function deleteTask(formData: FormData) {
 const ids = (formData: FormData) =>
   formData.getAll('ids').filter((v): v is string => typeof v === 'string' && v.length > 0);
 
-/**
- * Assign many companies at once. Dividing 1,200 companies between five people
- * one dropdown at a time is not a real workflow.
- */
+/** One submit target for every bulk action; the pressed button names the op. */
 export async function bulkApply(formData: FormData) {
   const op = formData.get('op');
   if (op === 'status') return bulkStatus(formData);
-  if (op === 'tier') return bulkTier(formData);
   if (op === 'delete') return bulkDelete(formData);
   if (op === 'request-delete') return bulkRequestDeletion(formData);
   if (op === 'archive') return bulkArchive(formData, true);
   if (op === 'restore') return bulkArchive(formData, false);
-  return bulkAssign(formData);
-}
-
-export async function bulkAssign(formData: FormData) {
-  const { supabase } = await requireMember();
-  const list = ids(formData);
-  if (list.length === 0) return;
-
-  const owner = text(formData.get('owner_id'));
-  await supabase.from('companies').update({ owner_id: owner }).in('id', list);
-
-  revalidatePath('/companies');
-  revalidatePath('/pipeline');
-  revalidatePath('/map');
-}
-
-/** Re-tier many companies at once — triage is the job this exists for. */
-export async function bulkTier(formData: FormData) {
-  const { supabase } = await requireMember();
-  const list = ids(formData);
-  if (list.length === 0) return;
-
-  const raw = text(formData.get('tier'));
-  const tier = raw && TIERS.includes(raw as never) ? raw : null;
-
-  await supabase.from('companies').update({ tier }).in('id', list);
-
-  revalidatePath('/companies');
-  revalidatePath('/map');
 }
 
 /**
@@ -1019,7 +955,7 @@ export async function declineDeletionRequest(formData: FormData) {
   revalidatePath('/companies');
 }
 
-// ------------------------------------------------------ settings & templates
+// ------------------------------------------------------------------ settings
 
 /**
  * The club's own details, merged into every outgoing draft.
@@ -1107,101 +1043,6 @@ export async function saveOutreachGoal(formData: FormData) {
   revalidatePath('/settings');
   revalidatePath('/');
   return { ok: true };
-}
-
-/** Create or update one email template. Any member may improve a letter. */
-export async function saveTemplate(formData: FormData) {
-  const { profile, supabase } = await requireMember();
-
-  const id = text(formData.get('id'));
-  const name = text(formData.get('name'));
-  const body = text(formData.get('body'));
-  if (!name) return { error: 'Give the template a name.' };
-  if (!body) return { error: 'A template with no body has nothing to send.' };
-
-  const sort = Number.parseInt(text(formData.get('sort')) ?? '', 10);
-  const suggest = text(formData.get('suggest_for'));
-
-  const record = {
-    name,
-    guidance: text(formData.get('guidance')),
-    subject: text(formData.get('subject')) ?? name,
-    body,
-    sort: Number.isFinite(sort) ? sort : 100,
-    suggest_for: suggest && STATUSES.includes(suggest as never) ? suggest : null,
-  };
-
-  const { error } = id
-    ? await supabase.from('email_templates').update(record).eq('id', id)
-    : await supabase.from('email_templates').insert({
-        ...record,
-        slug: slugify(name),
-        created_by: profile.id,
-        updated_by: profile.id,
-      });
-
-  if (error) {
-    return {
-      error:
-        error.code === '23505'
-          ? 'A template with that name already exists.'
-          : error.message,
-    };
-  }
-
-  revalidatePath('/settings');
-  return { ok: true };
-}
-
-export async function deleteTemplate(formData: FormData) {
-  const { supabase } = await requireMember();
-  const id = text(formData.get('id'));
-  if (!id) return;
-
-  // RLS narrows this to admins and the template's author, and refuses by
-  // matching no rows — so check what actually went rather than assuming.
-  const { data, error } = await supabase.from('email_templates').delete().eq('id', id).select('id');
-  if (error) throw new Error(`Could not delete template: ${error.message}`);
-  if ((data?.length ?? 0) === 0) {
-    throw new Error('Only an admin, or whoever wrote it, can delete a template.');
-  }
-
-  revalidatePath('/settings');
-}
-
-/**
- * Replace the templates from a Markdown file.
- *
- * Matching is by slug: a template in the file that already exists is updated,
- * one that does not is created, and anything not mentioned is left alone. That
- * last part is deliberate — an import is how somebody shares two new letters,
- * not usually how they wipe the club's set, and deleting by omission would make
- * a truncated paste destructive.
- */
-export async function importTemplates(formData: FormData) {
-  const { profile, supabase } = await requireMember();
-
-  const markdown = text(formData.get('markdown'));
-  if (!markdown) return { error: 'Paste the Markdown first, or choose a file.' };
-
-  const { templates, errors } = templatesFromMarkdown(markdown);
-  if (templates.length === 0) {
-    return { error: errors[0] ?? 'Nothing in that file looked like a template.' };
-  }
-
-  const { error } = await supabase.from('email_templates').upsert(
-    templates.map((t) => ({ ...t, created_by: profile.id, updated_by: profile.id })),
-    { onConflict: 'slug' },
-  );
-
-  if (error) return { error: error.message };
-
-  revalidatePath('/settings');
-  return {
-    ok: true,
-    imported: templates.length,
-    warnings: errors,
-  };
 }
 
 // ------------------------------------------------------------- attachments

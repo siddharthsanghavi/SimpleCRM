@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { countryOptions } from '@/lib/countries';
+import { CompanyLogo } from '@/components/company-logo';
 import { bulkApply } from '@/app/actions';
 import { BulkBar, SelectAll } from '@/components/bulk-bar';
 import { SavedViews } from '@/components/saved-views';
@@ -11,16 +13,18 @@ import {
   STATUS_LABELS,
   STATUS_DOTS,
   STATUSES,
-  TIER_STYLES,
-  TIERS,
   canWrite,
   coldFilter,
-  displayName,
+  INTEREST_LABELS,
+  INTERESTS,
   isCold,
+  SIZE_LABELS,
+  SIZES,
+  sizeOf,
   locationSummary,
-  money,
   primaryLocation,
   sinceLabel,
+  type Interest,
   type Status,
 } from '@/lib/types';
 
@@ -30,12 +34,13 @@ const PAGE_SIZE = 50;
 
 type Search = {
   status?: string;
-  tier?: string;
   type?: string;
   region?: string;
+  country?: string;
+  interest?: string;
   cap?: string;
-  owner?: string;
   cold?: string;
+  size?: string;
   archived?: string;
   q?: string;
   page?: string;
@@ -44,26 +49,40 @@ type Search = {
 };
 
 /** Rebuild the querystring with one filter changed, always resetting to page 1. */
-function withFilter(current: Search, key: keyof Search, value?: string) {
+function withFilter(base: string, current: Search, key: keyof Search, value?: string) {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(current)) {
     if (v && k !== 'page' && k !== key) params.set(k, v);
   }
   if (value) params.set(key, value);
   const qs = params.toString();
-  return `/companies${qs ? `?${qs}` : ''}`;
+  return `${base}${qs ? `?${qs}` : ''}`;
 }
 
-export default async function CompaniesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Search>;
-}) {
+/** Which organizations a list shows; each has its own tab and path. */
+export type OrgKind = 'company' | 'investor' | 'nonprofit';
+const KINDS: Record<OrgKind, { base: string; title: string; noun: string; categories: string[] }> = {
+  company: { base: '/companies', title: 'Companies', noun: 'company', categories: ['company'] },
+  investor: { base: '/investors', title: 'Investors', noun: 'investor', categories: ['investor'] },
+  nonprofit: {
+    base: '/nonprofits',
+    title: 'Nonprofits and institutions',
+    noun: 'organization',
+    categories: ['nonprofit', 'university', 'government'],
+  },
+};
+
+export default async function CompaniesPage({ searchParams }: { searchParams: Promise<Search> }) {
+  return OrgList({ searchParams, kind: 'company' });
+}
+
+export async function OrgList({ searchParams, kind }: { searchParams: Promise<Search>; kind: OrgKind }) {
+  const { base, title, noun, categories } = KINDS[kind];
   // `deleted`/`kept` are a one-off notice from bulkDelete, not a filter, so they
   // are peeled off here — everything downstream builds links from `sp` and would
   // otherwise carry them along for the rest of the session.
   const { deleted, kept, ...sp } = await searchParams;
-  const { status, tier, type, region, cap, owner, cold, archived, q } = sp;
+  const { status, type, size, region, country, interest, cap, cold, archived, q } = sp;
   const page = Math.max(1, Number.parseInt(sp.page ?? '1', 10) || 1);
 
   const supabase = await serverClient();
@@ -75,7 +94,7 @@ export default async function CompaniesPage({
       // One literal, however long: supabase-js parses this string as a type, and
       // a concatenation is `string` to the compiler, which collapses every row
       // field to an error type.
-      'id, name, website, industry, status, interest, type, tier, location_regions, location_cities, owner_id, amount, close_date, archived_at, last_touch_at, capabilities, contacts(count), company_locations(id, label, city, region, is_primary, sort), profiles!companies_owner_id_fkey(full_name, email)',
+      'id, name, website, logo_url, parent_id, industry, employees, status, interest, type, location_regions, location_cities, archived_at, last_touch_at, capabilities, contacts(count), company_locations(id, label, city, region, country, is_primary, sort)',
       { count: 'exact' },
     )
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
@@ -85,6 +104,7 @@ export default async function CompaniesPage({
   // this one clause, which is why it comes first.
   if (archived) query = query.not('archived_at', 'is', null);
   else query = query.is('archived_at', null);
+  query = query.in('category', categories);
 
   // The cold list is a worklist, not a directory: order it by how long it has
   // been ignored, worst first, rather than by the directory's own ranking.
@@ -94,23 +114,29 @@ export default async function CompaniesPage({
     query = query
       .or(coldFilter(rotting))
       .order('last_touch_at', { ascending: true, nullsFirst: true });
+  } else if (size) {
+    // Browsing by size reads biggest first.
+    query = query
+      .order('employees', { ascending: false, nullsFirst: false })
+      .order('name', { ascending: true });
   } else {
-    // Tier 1 first, then Tier 2, and so on — the directory's own ranking is the
-    // most useful default order for deciding who to call.
-    query = query.order('tier_rank', { ascending: true }).order('name', { ascending: true });
+    query = query.order('name', { ascending: true });
   }
+  if (size === 'small') query = query.gt('employees', 0).lt('employees', 100);
+  if (size === 'medium') query = query.gte('employees', 100).lt('employees', 1000);
+  if (size === 'large') query = query.gte('employees', 1000);
 
   if (status && STATUSES.includes(status as Status)) query = query.eq('status', status);
-  if (tier) query = query.eq('tier', tier);
   if (type) query = query.eq('type', type);
-  // Any location in that region, not just the primary one — a company with a
-  // plant in the Northwest belongs in the Northwest list.
+  // Any location there, not just the primary one — a company with a plant in
+  // Bavaria belongs in the Bavaria list.
   if (region) query = query.contains('location_regions', [region]);
+  if (country) query = query.contains('location_countries', [country]);
+  if (interest && INTERESTS.includes(interest as Interest)) {
+    query = query.contains('interest', [interest]);
+  }
   // A GIN-indexed array containment: "every company tagged Robotics".
   if (cap) query = query.contains('capabilities', [cap]);
-  // "none" is a real filter — the unassigned pile is the one people work from.
-  if (owner === 'none') query = query.is('owner_id', null);
-  else if (owner) query = query.eq('owner_id', owner);
   // City is on the locations now, so the text box matches a company whose name
   // or specialty matches, or any of whose places is in a matching city.
   if (q) {
@@ -131,28 +157,17 @@ export default async function CompaniesPage({
   const [
     { data: companies, count, error },
     { data: facets },
-    { data: regionRows },
     { data: capRows },
-    { data: members },
     { data: views },
     me,
   ] = await Promise.all([
     query,
     // Distinct values, so every row has to be seen — a type that only appears
     // past row 1,000 would otherwise never make the dropdown.
-    selectAll<{ type: string | null }>((lo, hi) =>
-      supabase.from('companies').select('type').order('id').range(lo, hi),
-    ),
-    selectAll<{ region: string | null }>((lo, hi) =>
-      supabase
-        .from('company_locations')
-        .select('region')
-        .not('region', 'is', null)
-        .order('id')
-        .range(lo, hi),
-    ),
+    // Distinct values computed in the database (migration 027), not by
+    // reading every row here.
+    supabase.rpc('company_facets'),
     supabase.rpc('capability_counts'),
-    supabase.from('profiles').select('id, full_name, email').order('email'),
     supabase
       .from('saved_views')
       .select('id, name, path, query, shared, owner_id')
@@ -160,8 +175,10 @@ export default async function CompaniesPage({
     currentProfile(),
   ]);
 
-  const types = [...new Set((facets ?? []).map((f) => f.type).filter(Boolean))].sort();
-  const regions = [...new Set((regionRows ?? []).map((f) => f.region).filter(Boolean))].sort();
+  const f = (facets ?? {}) as { types?: string[]; regions?: string[]; countries?: string[] };
+  const types = f.types ?? [];
+  const regions = f.regions ?? [];
+  const countries = countryOptions(f.countries ?? []);
   const capabilities = ((capRows ?? []) as { tag: string }[]).map((r) => r.tag);
 
   const writable = canWrite(me);
@@ -180,14 +197,14 @@ export default async function CompaniesPage({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Companies</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           <p className="mt-1 text-sm text-black/55">
             {total.toLocaleString()} match{total === 1 ? '' : 'es'}
           </p>
         </div>
         {writable && (
           <Link href="/companies/new" className="btn-primary">
-            Add company
+            Add {noun}
           </Link>
         )}
       </div>
@@ -218,7 +235,15 @@ export default async function CompaniesPage({
             param="type"
           />
           <FilterSelect
-            label="Region"
+            label="Country"
+            value={country}
+            options={countries as string[]}
+            current={sp}
+            param="country"
+          />
+          <FilterSelect
+            label="State / province"
+            plural="states / provinces"
             value={region}
             options={regions as string[]}
             current={sp}
@@ -236,44 +261,41 @@ export default async function CompaniesPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-1 text-xs font-medium text-black/40">Tier</span>
-          <Pill href={withFilter(sp, 'tier')} active={!tier}>
+          <span className="mr-1 text-xs font-medium text-black/40">Kind</span>
+          <Pill href={withFilter(base, sp, 'interest')} active={!interest}>
             Any
           </Pill>
-          {TIERS.map((t) => (
-            <Pill key={t} href={withFilter(sp, 'tier', t)} active={tier === t}>
-              {t}
+          {INTERESTS.map((i) => (
+            <Pill key={i} href={withFilter(base, sp, 'interest', i)} active={interest === i}>
+              {INTEREST_LABELS[i]}
             </Pill>
           ))}
 
-          <span className="ml-4 mr-1 text-xs font-medium text-black/40">Owner</span>
-          <Pill href={withFilter(sp, 'owner')} active={!owner}>
-            Anyone
+          <span className="ml-4 mr-1 text-xs font-medium text-black/40">Size</span>
+          <Pill href={withFilter(base, sp, 'size')} active={!size}>
+            Any
           </Pill>
-          {(members ?? []).map((m) => (
-            <Pill key={m.id} href={withFilter(sp, 'owner', m.id)} active={owner === m.id}>
-              {displayName(m)}
+          {SIZES.map((z) => (
+            <Pill key={z} href={withFilter(base, sp, 'size', z)} active={size === z}>
+              {SIZE_LABELS[z]}
             </Pill>
           ))}
-          <Pill href={withFilter(sp, 'owner', 'none')} active={owner === 'none'}>
-            Unassigned
-          </Pill>
 
           <span className="ml-4 mr-1 text-xs font-medium text-black/40">Status</span>
-          <Pill href={withFilter(sp, 'status')} active={!status}>
+          <Pill href={withFilter(base, sp, 'status')} active={!status}>
             Any
           </Pill>
           {STATUSES.map((s) => (
-            <Pill key={s} href={withFilter(sp, 'status', s)} active={status === s}>
+            <Pill key={s} href={withFilter(base, sp, 'status', s)} active={status === s}>
               {STATUS_LABELS[s]}
             </Pill>
           ))}
 
           <span className="ml-4 mr-1 text-xs font-medium text-black/40">Attention</span>
-          <Pill href={withFilter(sp, 'cold', cold ? undefined : '1')} active={!!cold}>
+          <Pill href={withFilter(base, sp, 'cold', cold ? undefined : '1')} active={!!cold}>
             Going cold
           </Pill>
-          <Pill href={withFilter(sp, 'archived', archived ? undefined : '1')} active={!!archived}>
+          <Pill href={withFilter(base, sp, 'archived', archived ? undefined : '1')} active={!!archived}>
             Archived
           </Pill>
         </div>
@@ -282,7 +304,7 @@ export default async function CompaniesPage({
           <div className="border-t border-black/[0.07] pt-3">
             <SavedViews
               views={(views ?? []) as SavedView[]}
-              path="/companies"
+              path={base}
               currentQuery={currentQuery}
               myId={me.id}
               canSave={writable}
@@ -314,7 +336,7 @@ export default async function CompaniesPage({
             <div className="flex items-center justify-between border-b border-black/[0.08] px-5 py-2">
               <SelectAll formId="bulk" />
               <span className="text-xs text-black/35">
-                tick companies to assign, re-tier or delete them in bulk
+                tick companies to change status, archive or delete them in bulk
               </span>
             </div>
           )}
@@ -336,11 +358,16 @@ export default async function CompaniesPage({
                     href={`/companies/${c.id}`}
                     className="flex flex-1 items-center gap-4 py-3 pr-5"
                   >
+                    <CompanyLogo company={c} size={28} />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{c.name}</div>
+                      <div className="truncate text-sm font-medium">
+                        {c.parent_id && <span className="mr-1 text-black/35" title="Part of a company family">↳</span>}
+                        {c.name}
+                      </div>
                       <div className="mt-0.5 truncate text-xs text-black/50">
                         {[
                           c.type,
+                          c.employees ? `${sizeOf(c.employees as number)} · ${(c.employees as number).toLocaleString()} people` : null,
                           locationSummary(primaryLocation(c.company_locations)),
                           (c.company_locations ?? []).length > 1
                             ? `${(c.company_locations ?? []).length} locations`
@@ -354,23 +381,9 @@ export default async function CompaniesPage({
                       </div>
                     </div>
 
-                    {c.owner_id && (
-                      <span className="hidden shrink-0 text-xs text-black/45 md:block">
-                        {displayName(
-                          c.profiles as unknown as { full_name: string | null; email: string } | null,
-                        )}
-                      </span>
-                    )}
-
                     {contactCount > 0 && (
                       <span className="hidden shrink-0 text-xs text-black/40 sm:block">
                         {contactCount} contact{contactCount === 1 ? '' : 's'}
-                      </span>
-                    )}
-
-                    {c.amount !== null && c.amount !== undefined && (
-                      <span className="hidden w-20 shrink-0 text-right text-xs tabular-nums text-black/55 sm:block">
-                        {money(Number(c.amount))}
                       </span>
                     )}
 
@@ -384,10 +397,6 @@ export default async function CompaniesPage({
                     >
                       {sinceLabel(c.last_touch_at as string | null)}
                     </span>
-
-                    {c.tier && (
-                      <span className={`chip shrink-0 ${TIER_STYLES[c.tier] ?? ''}`}>{c.tier}</span>
-                    )}
 
                     <span className="flex w-[116px] shrink-0 items-center gap-1.5">
                       <span
@@ -406,8 +415,8 @@ export default async function CompaniesPage({
           </>
         ) : (
           <div className="px-5 py-10 text-center text-sm text-black/45">
-            No companies match.{' '}
-            <Link href="/companies" className="underline">
+            Nothing matches.{' '}
+            <Link href={base} className="underline">
               Clear filters
             </Link>{' '}
             or{' '}
@@ -421,7 +430,6 @@ export default async function CompaniesPage({
 
       {writable && (
         <BulkBar
-          members={members ?? []}
           formId="bulk"
           isAdmin={me?.role === 'admin'}
           archived={!!archived}
@@ -431,13 +439,13 @@ export default async function CompaniesPage({
 
       {lastPage > 1 && (
         <div className="flex items-center justify-between text-sm">
-          <PageLink sp={sp} page={page - 1} disabled={page <= 1}>
+          <PageLink base={base} sp={sp} page={page - 1} disabled={page <= 1}>
             ← Previous
           </PageLink>
           <span className="text-black/45">
             Page {page} of {lastPage}
           </span>
-          <PageLink sp={sp} page={page + 1} disabled={page >= lastPage}>
+          <PageLink base={base} sp={sp} page={page + 1} disabled={page >= lastPage}>
             Next →
           </PageLink>
         </div>
@@ -470,12 +478,14 @@ function Pill({
 /** A plain GET form, so filtering works without any client-side JavaScript. */
 function FilterSelect({
   label,
+  plural,
   value,
   options,
   current,
   param,
 }: {
   label: string;
+  plural?: string;
   value?: string;
   options: string[];
   current: Search;
@@ -497,7 +507,7 @@ function FilterSelect({
         aria-label={label}
         className="field w-48 rounded-r-none"
       >
-        <option value="">All {label.toLowerCase()}s</option>
+        <option value="">All {plural ?? `${label.toLowerCase()}s`}</option>
         {options.map((o) => (
           <option key={o} value={o}>
             {o}
@@ -510,11 +520,13 @@ function FilterSelect({
 }
 
 function PageLink({
+  base,
   sp,
   page,
   disabled,
   children,
 }: {
+  base: string;
   sp: Search;
   page: number;
   disabled: boolean;
@@ -527,7 +539,7 @@ function PageLink({
   params.set('page', String(page));
 
   return (
-    <Link href={`/companies?${params}`} className="btn-ghost">
+    <Link href={`${base}?${params}`} className="btn-ghost">
       {children}
     </Link>
   );

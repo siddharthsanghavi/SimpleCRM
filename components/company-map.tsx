@@ -6,6 +6,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
+import { mapThreads, type Thread } from '@/app/network-actions';
 
 /**
  * One pin: a single located place. A company with three plants is three pins
@@ -24,28 +25,39 @@ export type MapPin = {
   county: string | null;
   area: string | null;
   region: string | null;
+  country: string | null;
   type: string | null;
-  tier: string | null;
   status: string;
-  owner: string | null;
   latitude: number;
   longitude: number;
   precise: boolean;
 };
 
-/** Below this zoom you get one bubble per region; above it, individual companies. */
-const AREA_ZOOM = 9;
+/** Below this zoom you get one bubble per state or country; above it, individual companies. */
+const AREA_ZOOM = 6;
 
-const TIER_COLOUR: Record<string, string> = {
-  'Tier 1': '#7c3aed',
-  'Tier 2': '#0284c7',
-  'Tier 3': '#0f766e',
-  Reference: '#64748b',
+// Coloured by how far the relationship has got, warmest first. A bubble or
+// cluster takes the colour of the warmest company inside it, so the places you
+// have a foot in the door stand out from a distance.
+const LEGEND = [
+  { label: 'Connected', colour: '#059669' },
+  { label: 'In conversation', colour: '#7c3aed' },
+  { label: 'Reached out', colour: '#0284c7' },
+  { label: 'Not yet', colour: '#64748b' },
+] as const;
+// Threads drawn from a clicked company to what it is tied to. Kept apart from
+// the status colours above so a thread never reads as a relationship stage.
+const THREADS: Record<Thread['kind'], { label: string; colour: string; dash?: string }> = {
+  facility: { label: 'Other sites', colour: '#0d9488', dash: '4 6' },
+  owner: { label: 'Owner or parent', colour: '#ea580c' },
+  investor: { label: 'Investors', colour: '#db2777' },
+  portfolio: { label: 'Backs', colour: '#ca8a04' },
 };
-const colourFor = (tier: string | null) => TIER_COLOUR[tier ?? ''] ?? '#64748b';
-const tierRank = (t: string | null | undefined) =>
-  t === 'Tier 1' ? 1 : t === 'Tier 2' ? 2 : t === 'Tier 3' ? 3 : 4;
-const colourForRank = (r: number) => ['#7c3aed', '#0284c7', '#0f766e', '#64748b'][r - 1];
+
+const statusRank = (s: string | null | undefined) =>
+  s === 'committed' ? 1 : s === 'in_conversation' ? 2 : s === 'contacted' ? 3 : 4;
+const colourForRank = (r: number) => LEGEND[r - 1].colour;
+const colourFor = (status: string) => colourForRank(statusRank(status));
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) =>
@@ -61,16 +73,16 @@ type Group = {
   total: number;
   pins: number;
   best: number;
-  tier1: number;
-  tier2: number;
+  warm: number;
   names: string[];
 };
 
 /**
- * Group by region rather than by pixel proximity. Proximity clustering at
- * statewide zoom produced a pile of overlapping bubbles across metro Atlanta.
- * Regions are a stable unit — twelve of them, derived from coordinates — so the
- * bubbles stay put as you pan and each one means something.
+ * Group by state or province within a country rather than by pixel proximity.
+ * Proximity clustering at low zoom produced a pile of overlapping bubbles over
+ * the nearest big city; a named region is a stable unit, so the bubbles stay
+ * put as you pan and each one means something. A place with no region falls
+ * back to its country, then its city.
  */
 function groupByArea(pins: MapPin[]): Group[] {
   const map = new Map<
@@ -79,12 +91,17 @@ function groupByArea(pins: MapPin[]): Group[] {
   >();
 
   for (const c of pins) {
-    const key = c.area ?? c.county ?? c.city ?? 'Unknown';
+    const key =
+      (c.region && c.country ? `${c.region}, ${c.country}` : null) ??
+      c.region ??
+      c.country ??
+      c.city ??
+      'Unknown';
     let g = map.get(key);
     if (!g) {
       g = {
         key,
-        label: c.area ?? key,
+        label: key,
         lat: 0,
         lon: 0,
         sumLat: 0,
@@ -92,8 +109,7 @@ function groupByArea(pins: MapPin[]): Group[] {
         total: 0,
         pins: 0,
         best: 4,
-        tier1: 0,
-        tier2: 0,
+        warm: 0,
         names: [],
         seen: new Set(),
       };
@@ -101,21 +117,20 @@ function groupByArea(pins: MapPin[]): Group[] {
     }
     g.pins += 1;
     // The bubble reads "12 companies", so a company with two plants in the
-    // same region has to count once — tier tallies and the name list follow
+    // same region has to count once — the warm tally and the name list follow
     // the same rule, or the numbers under the bubble disagree with it.
     const first = !g.seen.has(c.companyId);
     if (first) {
       g.seen.add(c.companyId);
       g.total += 1;
-      if (c.tier === 'Tier 1') g.tier1 += 1;
-      if (c.tier === 'Tier 2') g.tier2 += 1;
+      if (statusRank(c.status) <= 2) g.warm += 1;
       if (g.names.length < 6) g.names.push(c.name);
     }
     // The centroid is over pins: it is where the places are, not where the
     // companies are filed.
     g.sumLat += c.latitude;
     g.sumLon += c.longitude;
-    g.best = Math.min(g.best, tierRank(c.tier));
+    g.best = Math.min(g.best, statusRank(c.status));
   }
 
   return [...map.values()].map((g) => ({ ...g, lat: g.sumLat / g.pins, lon: g.sumLon / g.pins }));
@@ -128,7 +143,16 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
   useEffect(() => {
     if (!holder.current || mapRef.current) return;
 
-    const map = L.map(holder.current, { scrollWheelZoom: true }).setView([32.75, -83.4], 7);
+    const map = L.map(holder.current, { scrollWheelZoom: true });
+    // Open on wherever the pins are, not on a fixed home state.
+    if (pins.length) {
+      map.fitBounds(L.latLngBounds(pins.map((p) => [p.latitude, p.longitude] as [number, number])), {
+        padding: [30, 30],
+        maxZoom: 10,
+      });
+    } else {
+      map.setView([20, 0], 2);
+    }
     mapRef.current = map;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -153,10 +177,9 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
         }),
       });
 
-      const badges = [
-        g.tier1 ? `<span class="b" style="--c:#7c3aed">${g.tier1} Tier 1</span>` : '',
-        g.tier2 ? `<span class="b" style="--c:#0284c7">${g.tier2} Tier 2</span>` : '',
-      ].join('');
+      const badges = g.warm
+        ? `<span class="b" style="--c:#7c3aed">${g.warm} in conversation or connected</span>`
+        : '';
 
       marker.bindPopup(
         `<div class="pop">
@@ -177,6 +200,44 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
       marker.on('click', () => map.flyTo([g.lat, g.lon], AREA_ZOOM + 1, { duration: 0.6 }));
       areaLayer.addLayer(marker);
     }
+
+    // ---- threads: what a clicked company is tied to -------------------------
+    const threadLayer = L.layerGroup().addTo(map);
+    let drawnFor = '';
+    const showThreads = async (co: MapPin) => {
+      drawnFor = co.id;
+      threadLayer.clearLayers();
+      const threads = await mapThreads(co.companyId, co.id);
+      if (drawnFor !== co.id) return; // another pin was clicked meanwhile
+      const from = L.latLng(co.latitude, co.longitude);
+      for (const t of threads) {
+        const style = THREADS[t.kind];
+        const to = L.latLng(t.lat, t.lon);
+        // A gentle arc, so threads to the same city don't sit on one another.
+        const mid = L.latLng(
+          (from.lat + to.lat) / 2 + (to.lng - from.lng) * 0.15,
+          (from.lng + to.lng) / 2 - (to.lat - from.lat) * 0.15,
+        );
+        L.polyline([from, mid, to], {
+          color: style.colour,
+          weight: 2,
+          opacity: 0.8,
+          dashArray: style.dash,
+          smoothFactor: 2,
+          interactive: false,
+        }).addTo(threadLayer);
+        L.circleMarker(to, { radius: 5, color: '#fff', weight: 1.5, fillColor: style.colour, fillOpacity: 1 })
+          .bindTooltip(`${escapeHtml(t.name)}${t.place ? ` · ${escapeHtml(t.place)}` : ''}<br><small>${style.label}</small>`)
+          .on('click', () => {
+            window.location.href = `/companies/${t.companyId}`;
+          })
+          .addTo(threadLayer);
+      }
+    };
+    map.on('click', () => {
+      drawnFor = '';
+      threadLayer.clearLayers();
+    });
 
     // ---- individual companies (higher zoom) --------------------------------
     const companyLayer = L.markerClusterGroup({
@@ -199,10 +260,10 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
       chunkedLoading: true,
       iconCreateFunction: (cluster) => {
         const kids = cluster.getAllChildMarkers() as unknown as (L.CircleMarker & {
-          _tier?: string | null;
+          _status?: string;
         })[];
         let best = 4;
-        for (const k of kids) best = Math.min(best, tierRank(k._tier));
+        for (const k of kids) best = Math.min(best, statusRank(k._status));
         const n = cluster.getChildCount();
         const size = n < 10 ? 30 : n < 50 ? 36 : 42;
         return L.divIcon({
@@ -217,20 +278,20 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
 
     for (const co of pins) {
       const marker = L.circleMarker([co.latitude, co.longitude], {
-        radius: co.tier === 'Tier 1' ? 8 : co.tier === 'Tier 2' ? 6.5 : 5,
-        fillColor: colourFor(co.tier),
+        radius: statusRank(co.status) <= 2 ? 7.5 : 5.5,
+        fillColor: colourFor(co.status),
         color: '#ffffff',
         weight: 1.5,
         opacity: 1,
         // Hollow = pinned to the town centre, solid = real street address.
         fillOpacity: co.precise ? 0.9 : 0.35,
-      }) as L.CircleMarker & { _tier?: string | null };
+      }) as L.CircleMarker & { _status?: string };
 
-      marker._tier = co.tier;
+      marker._status = co.status;
 
       // `place` leads: on a company with several sites, "Plant 2" is the thing
       // that tells you which pin you just clicked.
-      const meta = [co.place, co.type, co.city, co.county ? `${co.county} County` : null]
+      const meta = [co.place, co.type, co.city, co.region, co.country]
         .filter((x): x is string => Boolean(x))
         .map(escapeHtml)
         .join(' · ');
@@ -240,9 +301,7 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
            <a class="title" href="/companies/${co.companyId}">${escapeHtml(co.name)}</a>
            <div class="sub">${meta}</div>
            <div class="badges">
-             ${co.tier ? `<span class="b" style="--c:${colourFor(co.tier)}">${escapeHtml(co.tier)}</span>` : ''}
              <span class="b b-status">${escapeHtml(co.status.replace(/_/g, ' '))}</span>
-             ${co.owner ? `<span class="b b-owner">${escapeHtml(co.owner)}</span>` : ''}
            </div>
            ${co.precise ? '' : '<div class="approx">Approximate — pinned to town centre</div>'}
            <a class="go" href="/companies/${co.companyId}">Open company &rarr;</a>
@@ -250,6 +309,7 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
         { maxWidth: 260 },
       );
 
+      marker.on('click', () => void showThreads(co));
       companyLayer.addLayer(marker);
     }
 
@@ -275,7 +335,7 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
     };
   }, [pins]);
 
-  const areas = new Set(pins.map((c) => c.area).filter(Boolean)).size;
+  const areas = new Set(pins.map((c) => c.region ?? c.country).filter(Boolean)).size;
   const companyCount = new Set(pins.map((c) => c.companyId)).size;
 
   return (
@@ -283,10 +343,17 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
       <div ref={holder} className="h-[72vh] w-full rounded-lg border border-black/10" />
 
       <div className="flex flex-wrap items-center gap-4 text-xs text-black/60">
-        {(['Tier 1', 'Tier 2', 'Tier 3', 'Reference'] as const).map((t) => (
-          <span key={t} className="flex items-center gap-1.5">
-            <i className="h-3 w-3 rounded-full" style={{ background: TIER_COLOUR[t] }} />
-            {t}
+        {LEGEND.map((l) => (
+          <span key={l.label} className="flex items-center gap-1.5">
+            <i className="h-3 w-3 rounded-full" style={{ background: l.colour }} />
+            {l.label}
+          </span>
+        ))}
+        <span className="text-black/30">|</span>
+        {Object.values(THREADS).map((t) => (
+          <span key={t.label} className="flex items-center gap-1.5">
+            <i className="h-0.5 w-4" style={{ background: t.colour }} />
+            {t.label}
           </span>
         ))}
         <span className="ml-auto">
@@ -297,7 +364,7 @@ export function CompanyMap({ pins }: { pins: MapPin[] }) {
 
       <p className="text-xs text-black/45">
         Zoomed out you get one bubble per region — click it to drop in. Past zoom {AREA_ZOOM} it
-        switches to individual companies, grouping nearby ones as you go; click any pin to open it.{' '}
+        switches to individual companies, grouping nearby ones as you go; click any pin to see threads to its other sites, owners and investors.{' '}
         <Link href="/companies" className="underline">
           Browse the list
         </Link>

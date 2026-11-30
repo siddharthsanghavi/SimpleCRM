@@ -4,12 +4,12 @@ import { currentProfile, selectAll, serverClient } from '@/lib/supabase';
 
 const TABLES = {
   companies:
-    'name, type, tier, status, interest, capabilities, phone, website, industry, employees, notes, created_at',
+    'name, type, status, interest, capabilities, phone, website, industry, employees, notes, created_at',
   contacts: 'first_name, last_name, email, phone, title, deal_role, notes, created_at, companies(name)',
   activities: 'type, subject, body, occurred_at, companies(name)',
   // A company's places are their own export now that there can be several of
   // them: flattening three plants back into one company row would drop two.
-  locations: 'label, address, city, region, county, is_primary, created_at, companies(name)',
+  locations: 'label, address, city, region, country, county, is_primary, created_at, companies(name)',
 } as const;
 
 export async function GET(request: NextRequest) {

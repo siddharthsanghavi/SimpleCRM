@@ -13,14 +13,45 @@ type Result = {
 } | null;
 type DryRun = {
   wouldCreate: number;
+  duplicateCount: number;
   skipped: number;
   duplicates: Duplicate[];
   errors: string[];
 } | null;
 
 const COMPANY_COLUMNS =
-  'name, type, tier, city, region, address, phone, website, industry, employees, capabilities, status, interest, notes';
+  'name, type, city, region, country, address, phone, website, industry, employees, capabilities, status, interest, notes';
 const CONTACT_COLUMNS = 'first_name, last_name, email, phone, title, company, notes';
+
+// The server takes 2,000 rows a request, so a bigger file goes up in batches,
+// one after another: each batch then sees the companies the last one added.
+const BATCH = 2000;
+const MAX_FILE_ROWS = 50000;
+
+type Totals = Record<string, number | string[] | Duplicate[] | boolean | undefined>;
+
+async function postInBatches(body: Record<string, unknown>, rows: Row[], onBatch: (done: number) => void) {
+  const total: Totals = {};
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const response = await fetch('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, rows: rows.slice(i, i + BATCH) }),
+    });
+    const json = await response.json();
+    if (!response.ok) {
+      const before = i ? ` (rows 1–${i} went through)` : '';
+      return { ok: false as const, error: `${json.error}${before}` };
+    }
+    for (const [k, v] of Object.entries(json as Totals)) {
+      if (typeof v === 'number') total[k] = ((total[k] as number) ?? 0) + v;
+      else if (Array.isArray(v)) total[k] = [...((total[k] as unknown[]) ?? []), ...v].slice(0, 50) as string[];
+      else total[k] = v;
+    }
+    onBatch(Math.min(i + BATCH, rows.length));
+  }
+  return { ok: true as const, json: total };
+}
 
 export function CsvImport() {
   const [table, setTable] = useState<'companies' | 'contacts'>('companies');
@@ -31,18 +62,47 @@ export function CsvImport() {
   // Names the importer has looked at and decided to add anyway.
   const [keepAnyway, setKeepAnyway] = useState<string[]>([]);
   const [parseError, setParseError] = useState('');
+  const [progress, setProgress] = useState('');
 
-  function handleFile(file: File) {
+  const normalize = (h: string) => h.trim().toLowerCase().replace(/\s+/g, '_');
+
+  async function handleFile(file: File) {
     setResult(null);
     setParseError('');
+
+    // Excel: the first sheet, first row as headers. Loaded on demand so the
+    // parser only ships to someone who actually picks a spreadsheet.
+    if (/\.xlsx$/i.test(file.name)) {
+      try {
+        const { readSheet } = await import('read-excel-file/browser');
+        const [head = [], ...body] = await readSheet(file);
+        const keys = head.map((h) => normalize(String(h ?? '')));
+        const cell = (v: unknown) =>
+          v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).trim();
+        setRows(
+          body
+            .filter((r) => r.some((v) => cell(v) !== ''))
+            .map((r) => Object.fromEntries(keys.map((k, i) => [k, cell(r[i])]).filter(([k]) => k))),
+        );
+      } catch (e) {
+        setParseError(`Could not read that spreadsheet: ${(e as Error).message}`);
+        setRows([]);
+      }
+      return;
+    }
 
     Papa.parse<Row>(file, {
       header: true,
       skipEmptyLines: true,
       // Normalize headers so "First Name" and "first_name" both land correctly.
-      transformHeader: (h) => h.trim().toLowerCase().replace(/\s+/g, '_'),
+      transformHeader: normalize,
       complete: ({ data, errors }) => {
         if (errors.length > 0) setParseError(errors[0].message);
+        if (data.length > MAX_FILE_ROWS) {
+          setParseError(`That file has ${data.length.toLocaleString()} rows; split it under ${MAX_FILE_ROWS.toLocaleString()}.`);
+          setRows([]);
+          return;
+        }
         setRows(data);
       },
     });
@@ -67,19 +127,17 @@ export function CsvImport() {
       return;
     }
 
-    const response = await fetch('/api/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ table, rows, dryRun: true }),
-    });
-
-    const json = await response.json();
+    const sent = await postInBatches({ table, dryRun: true }, rows, (n) =>
+      setProgress(`Checked ${n.toLocaleString()} of ${rows.length.toLocaleString()}…`),
+    );
     setBusy(false);
+    setProgress('');
 
-    if (!response.ok) {
-      setResult({ created: 0, skipped: 0, errors: [json.error] });
+    if (!sent.ok) {
+      setResult({ created: 0, skipped: 0, errors: [sent.error] });
       return;
     }
+    const json = sent.json as unknown as NonNullable<DryRun>;
 
     if ((json.duplicates ?? []).length === 0) {
       await upload([]);
@@ -93,17 +151,18 @@ export function CsvImport() {
     setBusy(true);
     setResult(null);
 
-    const response = await fetch('/api/import', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ table, rows, force }),
-    });
-
-    const json = await response.json();
-    setResult(response.ok ? json : { created: 0, skipped: 0, errors: [json.error] });
+    const sent = await postInBatches({ table, force }, rows, (n) =>
+      setProgress(`Imported ${n.toLocaleString()} of ${rows.length.toLocaleString()}…`),
+    );
+    setResult(
+      sent.ok
+        ? (sent.json as unknown as NonNullable<Result>)
+        : { created: 0, skipped: 0, errors: [sent.error] },
+    );
     setBusy(false);
+    setProgress('');
     setReview(null);
-    if (response.ok) {
+    if (sent.ok) {
       setRows([]);
       setKeepAnyway([]);
     }
@@ -114,7 +173,7 @@ export function CsvImport() {
 
   return (
     <section className="card p-6">
-      <h2 className="text-sm font-semibold">Import CSV</h2>
+      <h2 className="text-sm font-semibold">Import CSV or Excel</h2>
 
       <div className="mt-4 flex gap-2">
         {(['companies', 'contacts'] as const).map((t) => (
@@ -138,13 +197,13 @@ export function CsvImport() {
         Recognised columns: <code>{table === 'companies' ? COMPANY_COLUMNS : CONTACT_COLUMNS}</code>.
         Extra columns are ignored.
         {table === 'companies'
-          ? ' Companies whose name is already in the CRM are skipped, so re-importing tops up rather than duplicates. Address, city and region become the company’s primary location; add any further sites from its own page.'
+          ? ' Companies whose name is already in the CRM are skipped, so re-importing tops up rather than duplicates. Address, city, region and country become the company’s primary location; add any further sites from its own page.'
           : ' A "company" column matches on name and links the contact.'}
       </p>
 
       <input
         type="file"
-        accept=".csv,text/csv"
+        accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
         className="mt-4 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-ink
                    file:px-3 file:py-2 file:text-sm file:font-medium file:text-white"
@@ -184,7 +243,7 @@ export function CsvImport() {
           </div>
 
           <button onClick={check} className="btn-primary" disabled={busy}>
-            {busy ? 'Importing…' : `Import ${rows.length} ${table}`}
+            {busy ? progress || 'Importing…' : `Import ${rows.length.toLocaleString()} ${table}`}
           </button>
         </div>
       )}
@@ -193,11 +252,14 @@ export function CsvImport() {
         <div className="mt-4 space-y-3 rounded-lg border border-warn/40 bg-warn/[0.06] p-4">
           <div>
             <h3 className="text-sm font-semibold">
-              {review.duplicates.length} row{review.duplicates.length === 1 ? '' : 's'} look
-              {review.duplicates.length === 1 ? 's' : ''} like something already here
+              {review.duplicateCount} row{review.duplicateCount === 1 ? '' : 's'} look
+              {review.duplicateCount === 1 ? 's' : ''} like something already here
             </h3>
             <p className="mt-1 text-xs text-black/55">
-              {review.wouldCreate} would be added. Tick anything that is genuinely a different
+              {review.wouldCreate} would be added.
+              {review.duplicateCount > review.duplicates.length &&
+                ` The first ${review.duplicates.length} are listed below.`}{' '}
+              Tick anything that is genuinely a different
               company — two sites of one firm, say — and it will be imported too.
             </p>
           </div>

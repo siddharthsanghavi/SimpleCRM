@@ -11,27 +11,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const supabase = await serverClient();
 
-  // Counts for the rail. `head: true` fetches no rows, so these are four cheap
+  // Counts for the rail. `head: true` fetches no rows, so these are three cheap
   // COUNT queries — worth it to make a destination worth clicking. Open tasks
   // only: a rail badge counting finished work would be noise.
-  const [companies, contacts, tasks, members, deletions] = await Promise.all([
-    supabase.from('companies').select('id', { count: 'exact', head: true }),
+  const [companies, contacts, tasks] = await Promise.all([
+    supabase.from('companies').select('id', { count: 'estimated', head: true }),
     supabase.from('contacts').select('id', { count: 'exact', head: true }),
     supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('done', false),
-    supabase.from('profiles').select('id', { count: 'exact', head: true }),
-    supabase
-      .from('deletion_requests')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'pending'),
   ]);
 
   const counts: RailCounts = {
     companies: companies.count,
     contacts: contacts.count,
     tasks: tasks.count,
-    members: members.count,
-    // Zero pending is the normal state, and a permanent "0" is noise.
-    deletions: deletions.count || null,
   };
 
   return (

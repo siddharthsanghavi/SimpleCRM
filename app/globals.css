@@ -210,3 +210,25 @@
   60%, 84%  { opacity: 1; transform: translateY(0); max-height: 80px; }
   92%, 100% { opacity: 0; transform: translateY(-6px); max-height: 0; }
 }
+
+/* Org chart connectors (components/org-chart.tsx): each <li> draws the line
+   up to its parent and the horizontal bar shared with its siblings. */
+.org-tree, .org-tree ul { display: flex; justify-content: center; padding-top: 1.25rem; position: relative; }
+.org-tree { padding-top: 0; }
+.org-tree li { list-style: none; position: relative; padding: 1.25rem 0.5rem 0; text-align: center; }
+.org-tree > li { padding-top: 0; }
+.org-tree li::before, .org-tree li::after {
+  content: ''; position: absolute; top: 0; right: 50%; width: 50%; height: 1.25rem;
+  border-top: 1px solid rgb(0 0 0 / 0.2);
+}
+.org-tree li::after { right: auto; left: 50%; border-left: 1px solid rgb(0 0 0 / 0.2); }
+.org-tree > li::before, .org-tree > li::after { display: none; }
+.org-tree li:only-child::before { display: none; }
+.org-tree li:only-child::after { border-top: 0; }
+.org-tree li:first-child::before, .org-tree li:last-child::after { border-top: 0; }
+.org-tree li:last-child::before { border-right: 1px solid rgb(0 0 0 / 0.2); }
+.org-tree ul::before {
+  content: ''; position: absolute; top: 0; left: 50%; height: 1.25rem;
+  border-left: 1px solid rgb(0 0 0 / 0.2);
+}
+.dark .org-tree li::before, .dark .org-tree li::after, .dark .org-tree ul::before { border-color: rgb(255 255 255 / 0.2); }

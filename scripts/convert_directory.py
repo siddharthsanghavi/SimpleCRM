@@ -1,5 +1,5 @@
 """
-Convert a prospect-directory spreadsheet into a CSV that simpleCRM's importer
+Convert a prospect-directory spreadsheet into a CSV that SimpleCRM's importer
 understands.
 
 Column names below match one particular source workbook — adjust the mapping in

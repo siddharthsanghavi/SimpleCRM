@@ -22,10 +22,10 @@ import json, os, re, sys, time, urllib.parse, urllib.request
 CITIES = sys.argv[1]; OUT = sys.argv[2]
 # The state/region your companies are in — biases lookups and keeps a town called
 # "Springfield" in the right place. Set it before running:
-#   SIMPLECRM_STATE="Your State" python scripts/geocode_cities.py cities.txt out.json
-STATE = os.environ.get('SIMPLECRM_STATE')
+#   EZCRM_STATE="Your State" python scripts/geocode_cities.py cities.txt out.json
+STATE = os.environ.get('EZCRM_STATE')
 if not STATE:
-    raise SystemExit('Set SIMPLECRM_STATE to the state or region to geocode within.')
+    raise SystemExit('Set EZCRM_STATE to the state or region to geocode within.')
 
 SKIP = {'nan', 'multiple ga', ''}
 FIX  = {'Mt Airy': 'Mount Airy', 'St Marys': 'Saint Marys'}
@@ -40,7 +40,7 @@ def query(params):
     url = 'https://nominatim.openstreetmap.org/search?' + urllib.parse.urlencode(
         {**params, 'format': 'jsonv2', 'limit': 1, 'countrycodes': 'us', 'state': STATE})
     req = urllib.request.Request(url, headers={
-        'User-Agent': 'simpleCRM-club-outreach/1.0 (one-off geocode)', 'Accept-Language': 'en'})
+        'User-Agent': 'SimpleCRM-club-outreach/1.0 (one-off geocode)', 'Accept-Language': 'en'})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 

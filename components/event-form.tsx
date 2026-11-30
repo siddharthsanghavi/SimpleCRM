@@ -68,7 +68,7 @@ export function EventForm({
       <div className="flex flex-wrap gap-2">
         <select
           name="kind"
-          defaultValue={event?.kind ?? 'tour'}
+          defaultValue={event?.kind ?? 'meeting'}
           className="field w-32"
           aria-label="Kind"
         >
@@ -82,7 +82,7 @@ export function EventForm({
           name="title"
           required
           defaultValue={event?.title ?? ''}
-          placeholder={fixedCompany ? `Plant tour at ${fixedCompany.name}` : 'Plant tour, careers fair…'}
+          placeholder={fixedCompany ? `Meeting at ${fixedCompany.name}` : 'Tour, meeting, event…'}
           className="field min-w-0 flex-1"
           aria-label="Title"
         />
@@ -136,7 +136,7 @@ export function EventForm({
       <input
         name="location"
         defaultValue={event?.location ?? ''}
-        placeholder="Where — the plant, Zoom, room 204"
+        placeholder="Where — Zoom, their office, our space"
         className="field"
         aria-label="Location"
       />
@@ -144,7 +144,7 @@ export function EventForm({
         name="notes"
         rows={2}
         defaultValue={event?.notes ?? ''}
-        placeholder="Group size, PPE, NDA, parking, who's driving…"
+        placeholder="Interviewers, round, what to prepare, questions to ask…"
         className="field"
         aria-label="Notes"
       />

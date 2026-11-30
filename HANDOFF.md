@@ -1,4 +1,4 @@
-# simpleCRM — Maintainer notes
+# SimpleCRM — Maintainer notes
 
 For whoever works on the code. [SETUP.md](SETUP.md) covers installing and
 deploying; the in-app **/guide** page is the user manual. This file is the

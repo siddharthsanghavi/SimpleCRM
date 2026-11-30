@@ -3,11 +3,18 @@ import 'server-only';
 import { cache } from 'react';
 
 import { serverClient } from '@/lib/supabase';
-import { CLUB_DEFAULTS, type ClubDetails, type EmailTemplate } from '@/lib/cold-email';
-import { ROTTING_DEFAULTS, STATUSES, clubTimeZone, type RottingRules, type Status } from '@/lib/types';
+import {
+  CLUB_DEFAULTS,
+  ROTTING_DEFAULTS,
+  STATUSES,
+  clubTimeZone,
+  type ClubDetails,
+  type RottingRules,
+  type Status,
+} from '@/lib/types';
 
 /**
- * Club settings and email templates, read server-side.
+ * Club settings, read server-side.
  *
  * Both fall back to something usable when the table is empty or unreachable —
  * a fresh database, or a migration nobody has run yet. A composer that renders
@@ -79,15 +86,4 @@ export const loadRottingRules = cache(async function loadRottingRules(): Promise
     if (Number.isFinite(n) && n > 0) rules[status as Status] = n;
   }
   return rules;
-});
-
-export const loadTemplates = cache(async function loadTemplates(): Promise<EmailTemplate[]> {
-  const supabase = await serverClient();
-  const { data } = await supabase
-    .from('email_templates')
-    .select('id, slug, name, guidance, subject, body, sort, suggest_for')
-    .order('sort')
-    .order('name');
-
-  return (data ?? []) as EmailTemplate[];
 });

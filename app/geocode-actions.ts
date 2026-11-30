@@ -70,13 +70,15 @@ export async function runGeocodeBatch(limit = 150): Promise<GeocodeResult> {
 /** How many locations still have a street address but only a town-centre pin. */
 export async function geocodePending(): Promise<number> {
   const supabase = await serverClient();
-  // `neq` alone drops the rows where geo_precision is null, which is every
-  // location that has never been geocoded — exactly the ones being counted.
+  // Never placed (null) or placed only at a town centre ('city'). 'unmatched'
+  // is left out: the geocoder already tried those, and retrying every run
+  // would keep the panel busy forever. Editing the address re-queues one.
+  // Keep in step with PENDING in supabase/functions/geocode/index.ts.
   const { count } = await supabase
     .from('company_locations')
     .select('id', { count: 'exact', head: true })
     .not('address', 'is', null)
     .not('address', 'ilike', '%verify%')
-    .or('geo_precision.is.null,geo_precision.neq.address');
+    .or('geo_precision.is.null,geo_precision.eq.city');
   return count ?? 0;
 }
